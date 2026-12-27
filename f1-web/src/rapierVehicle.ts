@@ -6,7 +6,7 @@ import type {
 } from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { getAerodynamicForces } from './aero'
-import { clamp } from './controlMath'
+import { clamp, normalizeAngle } from './controlMath'
 import type { Vec3 } from './camera'
 import { PIT_LANE_SIDE, getPitLaneLayout } from './pitLane'
 import {
@@ -35,6 +35,7 @@ const SUSPENSION_DAMPING = 10
 const STANDSTILL_SPEED = 0.35
 const REVERSE_DELAY = 0.75
 const REVERSE_RAMP = 0.35
+const CORNERING_ACCELERATION = 35
 const ANGULAR_DAMPING = 1.5
 const REAR_LEFT_INDEX = WHEEL_LAYOUT.findIndex((wheel) => wheel.id === 'RL')
 const REAR_RIGHT_INDEX = WHEEL_LAYOUT.findIndex((wheel) => wheel.id === 'RR')
@@ -120,6 +121,8 @@ export class RapierVehicle {
   }
   private brakeHoldTime = 0
   private reverseEngaged = false
+  private previousYaw: number | null = null
+  private externalHold = false
 
   private constructor(
     world: World,
@@ -202,6 +205,10 @@ export class RapierVehicle {
     )
   }
 
+  setExternalHold(active: boolean): void {
+    this.externalHold = active
+  }
+
   update(input: VehicleInput, delta: number): void {
     this.accumulator += Math.min(delta, 0.1)
     while (this.accumulator >= FIXED_STEP) {
@@ -269,6 +276,8 @@ export class RapierVehicle {
     this.differential = { locking: 0, leftForce: 0, rightForce: 0 }
     this.brakeHoldTime = 0
     this.reverseEngaged = false
+    this.previousYaw = null
+    this.externalHold = false
     this.accumulator = 0
   }
 
@@ -393,10 +402,10 @@ export class RapierVehicle {
 
   private step(input: VehicleInput): void {
     const forwardSpeed = this.getForwardSpeed()
-    const brake = clamp(input.brake, 0, 1)
-    const throttleInput = clamp(input.throttle, 0, 1)
+    const brake = this.externalHold ? 1 : clamp(input.brake, 0, 1)
+    const throttleInput = this.externalHold ? 0 : clamp(input.throttle, 0, 1)
     const atStandstill = Math.abs(forwardSpeed) <= STANDSTILL_SPEED
-    const reverseCancelled = brake === 0 || throttleInput > 0
+    const reverseCancelled = this.externalHold || brake === 0 || throttleInput > 0
     if (reverseCancelled) {
       this.brakeHoldTime = 0
       this.reverseEngaged = false
@@ -445,19 +454,37 @@ export class RapierVehicle {
     }
 
     const velocity = this.body.linvel()
-    const aerodynamicForce = getAerodynamicForces([velocity.x, velocity.y, velocity.z])
+    const yaw = this.getYaw(this.body.rotation())
+    const yawRate = this.previousYaw === null
+      ? 0
+      : normalizeAngle(yaw - this.previousYaw) / FIXED_STEP
+    this.previousYaw = yaw
+    const cornering = clamp(
+      Math.abs(forwardSpeed * yawRate) / CORNERING_ACCELERATION,
+      0,
+      1
+    )
+    const aerodynamicForce = getAerodynamicForces(
+      [velocity.x, velocity.y, velocity.z],
+      cornering
+    )
     this.body.resetForces(false)
-    if (
-      aerodynamicForce.x !== 0 ||
-      aerodynamicForce.y !== 0 ||
-      aerodynamicForce.z !== 0
-    ) {
-      this.body.addForce(aerodynamicForce, true)
+    if (aerodynamicForce.x !== 0 || aerodynamicForce.z !== 0) {
+      this.body.addForce(
+        { x: aerodynamicForce.x, y: 0, z: aerodynamicForce.z },
+        true
+      )
     }
+    this.addDownforce(-aerodynamicForce.y)
     this.controller.updateVehicle(FIXED_STEP, undefined, undefined, (collider) =>
       this.drivableColliders.has(collider.handle)
     )
     this.world.step()
+  }
+
+  private addDownforce(downforce: number): void {
+    if (downforce <= 0) return
+    this.body.addForce({ x: 0, y: -downforce, z: 0 }, true)
   }
 
   private getForwardSpeed(): number {

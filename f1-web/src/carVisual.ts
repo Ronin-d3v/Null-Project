@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import type { Vec3 } from './camera'
+import { createDriver } from './driver'
+import type { DriverVisual } from './driver'
 import { WHEEL_RADIUS, getAxleSteeringAngles } from './vehicleDynamics'
 import type { WheelId, WheelNodeState } from './vehicleDynamics'
 
@@ -14,6 +16,9 @@ export interface CarWheelVisual {
 export interface CarVisual {
   root: THREE.Group
   wheels: readonly CarWheelVisual[]
+  driver: DriverVisual
+  setDriverVisible(visible: boolean): void
+  setWheelsVisible(visible: boolean): void
   update(
     steering: number,
     speed: number,
@@ -169,6 +174,8 @@ export function createCarVisual(source: THREE.Object3D): CarVisual {
   cockpitAnchor.name = 'cockpit-anchor'
   cockpitAnchor.position.copy(steering.center).add(new THREE.Vector3(0, 0.28, 0.38))
   root.add(cockpitAnchor)
+  const driver = createDriver(steering.center)
+  root.add(driver.root)
 
   const wheels = WHEEL_DEFINITIONS.map((definition) => createWheel(root, model, definition))
     .filter((wheel): wheel is CarWheelVisual => wheel !== null)
@@ -177,6 +184,13 @@ export function createCarVisual(source: THREE.Object3D): CarVisual {
   return {
     root,
     wheels,
+    driver,
+    setDriverVisible(visible: boolean): void {
+      driver.setVisible(visible)
+    },
+    setWheelsVisible(visible: boolean): void {
+      for (const wheel of wheels) wheel.yaw.visible = visible
+    },
     update(
       steeringInput: number,
       speed: number,
@@ -203,6 +217,7 @@ export function createCarVisual(source: THREE.Object3D): CarVisual {
         const steeringAngleZ = -steeringAngle * Math.PI
         steering.pivot.rotation.z = steeringAngleZ === 0 ? 0 : steeringAngleZ
       }
+      driver.update(steeringAngle)
     },
     getRearWheelPositions(): Vec3[] {
       root.updateMatrixWorld(true)

@@ -11,6 +11,7 @@ import { combineSteering, keyboardInputKey } from './controlMath'
 import { RaceTracker } from './raceTracker'
 import { Hud } from './hud'
 import { MobileControls } from './mobileControls'
+import { PitStopSystem } from './pitStop'
 import { RapierVehicle } from './rapierVehicle'
 import { createRacelineTrack } from './racelineTrack'
 import type { RacelineCircuitData } from './racelineTrack'
@@ -64,6 +65,7 @@ scene.add(smoke.points)
 
 let vehicle: RapierVehicle | null = null
 let carVisual: CarVisual | null = null
+let pitStop: PitStopSystem | null = null
 let trackPath: TrackPath | null = null
 let startLights: THREE.Group | null = null
 let cameraMode: CameraMode = 'onboard'
@@ -155,6 +157,7 @@ async function loadTrack(): Promise<void> {
 
   vehicle = await RapierVehicle.createFromScene(trackPath, trackScene)
   setInitialPose()
+  pitStop = new PitStopSystem(scene, trackPath)
   placeStartLights()
 }
 
@@ -237,6 +240,7 @@ timer.connect(document)
 
 function setInitialPose(): void {
   if (!vehicle || !trackPath) return
+  pitStop?.cancel()
   vehicle.reset(trackPath.getStartPose())
   raceTracker = new RaceTracker(trackPath.getTotalLength())
   raceTracker.reset(trackPath.project(vehicle.getPose().position).progress)
@@ -309,6 +313,7 @@ function updateCarModel(delta: number): void {
 
 function updateCamera(): void {
   if (!vehicle) return
+  carVisual?.setDriverVisible(cameraMode !== 'onboard')
   const pose = vehicle.getPose()
   let cameraPose
   if (cameraMode === 'onboard' && carVisual) {
@@ -383,11 +388,18 @@ function animate(timestamp: number): void {
   raceTime += frameDelta
   mobileControls.update(delta)
 
-  if (vehicle) {
+  if (vehicle && trackPath && pitStop) {
+    pitStop.update(delta, vehicle.getPose())
+    vehicle.setExternalHold(pitStop.active)
     updateVehiclePhysics(delta)
     updateCarModel(delta)
+    if (carVisual) {
+      carVisual.root.position.y += pitStop.carLift
+      carVisual.setWheelsVisible(!pitStop.wheelsHidden)
+    }
     updateCamera()
-    updateSmoke(delta)
+    if (pitStop.active) smoke.update(delta)
+    else updateSmoke(delta)
     const pose = vehicle.getPose()
     const touchInput = mobileControls.getInput()
     const throttle = keys['w'] || keys['arrowup'] || touchInput.accelerate ? 1 : 0
@@ -395,6 +407,8 @@ function animate(timestamp: number): void {
     const lapTime = updateRace(pose.position)
     hud.update(pose.speed, throttle, brake, pose.lateralSlip, lap, lapTime, bestLap)
   } else {
+    vehicle?.setExternalHold(false)
+    carVisual?.setWheelsVisible(true)
     smoke.update(delta)
   }
 
