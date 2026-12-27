@@ -327,7 +327,10 @@ export class RapierVehicle {
     }
 
     const velocity = this.body.linvel()
-    this.body.addForce(getAerodynamicForces([velocity.x, velocity.y, velocity.z]), true)
+    this.body.addForce(
+      getAerodynamicForces([velocity.x, velocity.y, velocity.z], input.steering),
+      true
+    )
     this.controller.updateVehicle(FIXED_STEP)
     this.world.step()
   }

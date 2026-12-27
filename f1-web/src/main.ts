@@ -3,7 +3,9 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { getCameraPose } from './camera'
+import { createCarVisual } from './carVisual'
+import type { CarVisual } from './carVisual'
+import { getCameraPose, getCockpitCameraPose } from './camera'
 import type { CameraMode, Vec3 } from './camera'
 import { combineSteering } from './controlMath'
 import { Hud } from './hud'
@@ -11,10 +13,10 @@ import { MobileControls } from './mobileControls'
 import { RapierVehicle } from './rapierVehicle'
 import { createRacelineTrack } from './racelineTrack'
 import type { RacelineCircuitData } from './racelineTrack'
+import { SmokeSystem } from './smoke'
 import { TrackPath } from './track'
 
-const MODEL_ROTATION_OFFSET = Math.PI
-const VISUAL_Y_OFFSET = 0.15
+const VISUAL_Y_OFFSET = 0.02
 const FALL_RESET_HEIGHT = -30
 
 const scene = new THREE.Scene()
@@ -56,8 +58,11 @@ directionalLight.shadow.camera.updateProjectionMatrix()
 scene.add(directionalLight)
 scene.add(directionalLight.target)
 
+const smoke = new SmokeSystem(96)
+scene.add(smoke.points)
+
 let vehicle: RapierVehicle | null = null
-let carModel: THREE.Group | null = null
+let carVisual: CarVisual | null = null
 let trackPath: TrackPath | null = null
 let startLights: THREE.Group | null = null
 let cameraMode: CameraMode = 'onboard'
@@ -67,25 +72,37 @@ let lap = 1
 let lapStartTime = 0
 let bestLap: number | null = null
 let previousProgress = 0
+let smokeAccumulator = 0
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 
-loader.load(
-  '/models/formula-racer.glb',
-  (gltf) => {
-    carModel = gltf.scene
-    carModel.visible = cameraMode === 'chase'
-    carModel.traverse((object) => {
+async function loadCar(): Promise<void> {
+  try {
+    let gltf
+    try {
+      gltf = await loader.loadAsync('/models/f1-sf25.glb')
+    } catch (error) {
+      console.error('Error loading SF-25, trying Formula Racer:', error)
+      gltf = await loader.loadAsync('/models/formula-racer.glb')
+    }
+    const visual = createCarVisual(gltf.scene)
+    visual.root.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         object.castShadow = true
         object.receiveShadow = true
+        const materials = Array.isArray(object.material) ? object.material : [object.material]
+        for (const material of materials) {
+          if ('envMapIntensity' in material) material.envMapIntensity = 0.85
+        }
       }
     })
-    scene.add(carModel)
-  },
-  undefined,
-  (error) => console.error('Error loading Formula Racer:', error)
-)
+    carVisual = visual
+    scene.add(visual.root)
+    updateCarModel(0)
+  } catch (error) {
+    console.error('Error loading Formula Racer:', error)
+  }
+}
 
 loader.load(
   '/models/start-lights.glb',
@@ -148,11 +165,17 @@ function isFormField(target: EventTarget | null): boolean {
   )
 }
 
+function configureCamera(): void {
+  camera.near = cameraMode === 'onboard' ? 0.02 : 0.1
+  camera.fov = cameraMode === 'onboard' ? 68 : 75
+  camera.updateProjectionMatrix()
+}
+
 function setCameraMode(mode: CameraMode): void {
   cameraMode = mode
   cameraToggle.textContent = mode === 'onboard' ? 'Камера: от болида' : 'Камера: снаружи'
   cameraToggle.setAttribute('aria-pressed', String(mode === 'onboard'))
-  if (carModel) carModel.visible = mode === 'chase'
+  configureCamera()
   updateCamera()
 }
 
@@ -187,6 +210,7 @@ function setInitialPose(): void {
   vehicle.reset(trackPath.getStartPose())
   steeringInput = 0
   previousProgress = 0
+  smokeAccumulator = 0
 }
 
 function keyboardSteering(): number {
@@ -218,16 +242,17 @@ function updateVehiclePhysics(delta: number): void {
   }
 }
 
-function updateCarModel(): void {
-  if (!vehicle || !carModel) return
+function updateCarModel(delta: number): void {
+  if (!vehicle || !carVisual) return
   const pose = vehicle.getPose()
-  carModel.position.set(
+  carVisual.root.position.set(
     pose.position[0],
     pose.position[1] + VISUAL_Y_OFFSET,
     pose.position[2]
   )
-  carModel.rotation.y = pose.rotation + MODEL_ROTATION_OFFSET
-  carModel.visible = cameraMode === 'chase'
+  carVisual.root.rotation.y = pose.rotation
+  carVisual.root.visible = true
+  carVisual.update(steeringInput, pose.speed, delta)
   directionalLight.position.set(
     pose.position[0] + 300,
     pose.position[1] + 500,
@@ -240,18 +265,50 @@ function updateCarModel(): void {
 function updateCamera(): void {
   if (!vehicle) return
   const pose = vehicle.getPose()
-  const visualPosition: Vec3 = [
-    pose.position[0],
-    pose.position[1] + VISUAL_Y_OFFSET,
-    pose.position[2],
-  ]
-  const cameraPose = getCameraPose(visualPosition, pose.rotation, cameraMode)
+  let cameraPose
+  if (cameraMode === 'onboard' && carVisual) {
+    cameraPose = getCockpitCameraPose(carVisual.getCockpitPosition(), pose.rotation)
+  } else {
+    const visualPosition: Vec3 = [
+      pose.position[0],
+      pose.position[1] + VISUAL_Y_OFFSET,
+      pose.position[2],
+    ]
+    cameraPose = getCameraPose(visualPosition, pose.rotation, cameraMode)
+  }
   camera.position.set(
     cameraPose.position[0],
     cameraPose.position[1],
     cameraPose.position[2]
   )
   camera.lookAt(cameraPose.target[0], cameraPose.target[1], cameraPose.target[2])
+}
+
+function updateSmoke(delta: number): void {
+  if (!vehicle || !carVisual) {
+    smoke.update(delta)
+    return
+  }
+  const pose = vehicle.getPose()
+  const touchInput = mobileControls.getInput()
+  const braking = keys['s'] || keys['arrowdown'] || touchInput.brake
+  const speed = Math.abs(pose.speed)
+  const brakeIntensity = braking && speed > 4 ? Math.min(1, speed / 35) : 0
+  const slideIntensity = pose.lateralSlip > 0.25 && speed > 8 ? pose.lateralSlip : 0
+  const intensity = Math.max(brakeIntensity, slideIntensity)
+  const rearPositions = carVisual.getRearWheelPositions()
+  smokeAccumulator = Math.min(smokeAccumulator + delta * intensity * 36, 4)
+  while (smokeAccumulator >= 1 && rearPositions.length > 0) {
+    smokeAccumulator -= 1
+    const position = rearPositions[Math.floor(Math.random() * rearPositions.length)]
+    smoke.emit(
+      [position[0], position[1] - 0.2, position[2]],
+      [(Math.random() - 0.5) * 1.5, 0.4 + Math.random() * 0.5, (Math.random() - 0.5) * 1.5],
+      0.8 + Math.random() * 0.7,
+      0.25 + Math.random() * 0.25
+    )
+  }
+  smoke.update(delta)
 }
 
 function updateRace(position: Vec3): number {
@@ -280,14 +337,17 @@ function animate(timestamp: number): void {
 
   if (vehicle) {
     updateVehiclePhysics(delta)
-    updateCarModel()
+    updateCarModel(delta)
     updateCamera()
+    updateSmoke(delta)
     const pose = vehicle.getPose()
     const touchInput = mobileControls.getInput()
     const throttle = keys['w'] || keys['arrowup'] || touchInput.accelerate ? 1 : 0
     const brake = keys['s'] || keys['arrowdown'] || touchInput.brake ? 1 : 0
     const lapTime = updateRace(pose.position)
     hud.update(pose.speed, throttle, brake, pose.lateralSlip, lap, lapTime, bestLap)
+  } else {
+    smoke.update(delta)
   }
 
   renderer.render(scene, camera)
@@ -301,8 +361,10 @@ window.addEventListener('resize', () => {
 })
 
 async function start(): Promise<void> {
-  await loadTrack()
+  configureCamera()
+  await Promise.all([loadTrack(), loadCar()])
   setInitialPose()
+  updateCarModel(0)
   updateCamera()
   await renderer.compileAsync(scene, camera)
   timer.reset()

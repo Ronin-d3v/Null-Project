@@ -5,6 +5,7 @@ import {
   normalizeSensitivity,
   pointerAngle,
   steeringFromDrag,
+  steeringWheelAngle,
 } from './controlMath'
 import { isPedalPressed } from './pedalState'
 import type { Pedal } from './pedalState'
@@ -130,7 +131,7 @@ export class MobileControls {
   }
 
   private updateWheel(): void {
-    const angle = -this.visualSteering * 135
+    const angle = steeringWheelAngle(this.visualSteering)
     this.rotor.style.transform = `rotate(${angle}deg)`
     this.wheel.setAttribute('aria-valuenow', String(Math.round(this.targetSteering * 100)))
   }

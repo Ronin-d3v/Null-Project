@@ -1,0 +1,8 @@
+Ferrari SF-25 by Abu Saif (Sketchfab)
+Source: https://sketchfab.com/3d-models/ferrari-sf-25-11b53fd8dc324ab7b7fed6b43c62e398
+License: CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+
+Required credit: "Ferrari SF-25" by Abu Saif, CC BY 4.0.
+Changes: unused resources pruned, textures converted to WebP, Meshopt compression and geometry simplification applied for the browser game. Mesh and material names are preserved.
+
+The Ferrari/FIA/sponsor marks in the model textures remain the property of their respective owners. This is a non-commercial technical game demo and is not affiliated with Ferrari, FIA, Formula 1 or any sponsor. CC BY 4.0 does not grant trademark rights.

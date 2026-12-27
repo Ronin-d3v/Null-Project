@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getCameraPose } from './camera'
+import { getCameraPose, getCockpitCameraPose } from './camera'
 
 describe('camera poses', () => {
   it('puts the onboard camera above the car and looking forward', () => {
@@ -17,5 +17,12 @@ describe('camera poses', () => {
     const pose = getCameraPose([0, 1, 0], 0, 'chase')
     expect(pose.position[2]).toBeGreaterThan(0)
     expect(pose.target[2]).toBeLessThan(0)
+  })
+
+  it('keeps the cockpit eye point fixed while looking down the track', () => {
+    const pose = getCockpitCameraPose([0.2, 0.8, -0.1], 0)
+    expect(pose.position).toEqual([0.2, 0.8, -0.1])
+    expect(pose.target[2]).toBeLessThan(pose.position[2])
+    expect(pose.target[1]).toBeLessThan(pose.position[1])
   })
 })

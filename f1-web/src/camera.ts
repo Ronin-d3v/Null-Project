@@ -6,6 +6,19 @@ export interface CameraPose {
   target: Vec3
 }
 
+export function getCockpitCameraPose(position: Vec3, rotation: number): CameraPose {
+  const forwardX = -Math.sin(rotation)
+  const forwardZ = -Math.cos(rotation)
+  return {
+    position,
+    target: [
+      position[0] + forwardX * 20,
+      position[1] - 0.08,
+      position[2] + forwardZ * 20,
+    ],
+  }
+}
+
 export function getCameraPose(
   carPosition: Vec3,
   rotation: number,

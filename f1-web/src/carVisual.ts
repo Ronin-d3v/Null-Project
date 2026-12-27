@@ -1,0 +1,188 @@
+import * as THREE from 'three'
+import type { Vec3 } from './camera'
+
+export interface CarWheelVisual {
+  id: 'FL' | 'FR' | 'RL' | 'RR'
+  front: boolean
+  yaw: THREE.Group
+  roll: THREE.Group
+}
+
+export interface CarVisual {
+  root: THREE.Group
+  wheels: readonly CarWheelVisual[]
+  update(steering: number, speed: number, delta: number): void
+  getRearWheelPositions(): Vec3[]
+  getCockpitPosition(): Vec3
+}
+
+interface WheelDefinition {
+  id: 'FL' | 'FR' | 'RL' | 'RR'
+  prefix: string
+  legacyName: string
+  front: boolean
+}
+
+const WHEEL_DEFINITIONS: WheelDefinition[] = [
+  { id: 'FL', prefix: 'WHEEL_LF_', legacyName: 'Wheel_FL', front: true },
+  { id: 'FR', prefix: 'WHEEL_RF_', legacyName: 'Wheel_FR', front: true },
+  { id: 'RL', prefix: 'WHEEL_LR_', legacyName: 'Wheel_RL', front: false },
+  { id: 'RR', prefix: 'WHEEL_RR_', legacyName: 'Wheel_RR', front: false },
+]
+
+const ROLLING_MATERIAL = /TIRE|TYRE|WHEEL_HUB|RIM/i
+const STEERING_MATERIAL = /STEERINGWHEEL|SW_DECALS|ERS_LEDS|GENERIC_LCD|VEHICLE_REVS|CARBON4|NUMBER_16/i
+
+function materialNames(mesh: THREE.Mesh): string[] {
+  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+  return materials.map((material) => material.name)
+}
+
+function findWheelRoot(model: THREE.Object3D, definition: WheelDefinition): THREE.Object3D | null {
+  let result: THREE.Object3D | null = null
+  model.traverse((object) => {
+    if (result) return
+    if (object.name === definition.legacyName || object.name.startsWith(definition.prefix)) {
+      result = object
+    }
+  })
+  return result
+}
+
+function toRootLocal(root: THREE.Group, point: THREE.Vector3): THREE.Vector3 {
+  root.updateMatrixWorld(true)
+  return root.worldToLocal(point.clone())
+}
+
+function meshCenter(mesh: THREE.Mesh): THREE.Vector3 {
+  return new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3())
+}
+
+function createWheel(
+  root: THREE.Group,
+  model: THREE.Object3D,
+  definition: WheelDefinition
+): CarWheelVisual | null {
+  const wheelRoot = findWheelRoot(model, definition)
+  if (!wheelRoot) return null
+  root.updateMatrixWorld(true)
+  const center = toRootLocal(root, new THREE.Box3().setFromObject(wheelRoot).getCenter(new THREE.Vector3()))
+  const yaw = new THREE.Group()
+  yaw.name = `wheel-${definition.id}-yaw`
+  yaw.position.copy(center)
+  const roll = new THREE.Group()
+  roll.name = `wheel-${definition.id}-roll`
+  yaw.add(roll)
+  root.add(yaw)
+  root.updateMatrixWorld(true)
+
+  const meshes: THREE.Mesh[] = []
+  wheelRoot.traverse((object) => {
+    if (object instanceof THREE.Mesh) meshes.push(object)
+  })
+  for (const mesh of meshes) {
+    yaw.attach(mesh)
+    if (materialNames(mesh).some((name) => ROLLING_MATERIAL.test(name))) {
+      roll.attach(mesh)
+    }
+  }
+  return { id: definition.id, front: definition.front, yaw, roll }
+}
+
+function createSteeringPivot(root: THREE.Group, model: THREE.Object3D): {
+  pivot: THREE.Group | null
+  center: THREE.Vector3
+} {
+  let seed: THREE.Mesh | null = null
+  model.traverse((object) => {
+    if (seed || !(object instanceof THREE.Mesh)) return
+    if (materialNames(object).some((name) => /STEERINGWHEEL(?!_DECAL)/i.test(name))) {
+      seed = object
+    }
+  })
+
+  let center: THREE.Vector3
+  if (seed) {
+    center = meshCenter(seed)
+  } else {
+    let steeringRoot: THREE.Object3D | null = null
+    model.traverse((object) => {
+      if (!steeringRoot && /steering_wheel|Steering_Wheel/.test(object.name)) steeringRoot = object
+    })
+    if (!steeringRoot) return { pivot: null, center: new THREE.Vector3(0, 0.8, 0) }
+    center = new THREE.Box3().setFromObject(steeringRoot).getCenter(new THREE.Vector3())
+  }
+
+  const candidates: THREE.Mesh[] = []
+  model.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return
+    if (!materialNames(object).some((name) => STEERING_MATERIAL.test(name))) return
+    if (meshCenter(object).distanceTo(center) <= 0.35) candidates.push(object)
+  })
+
+  const localCenter = toRootLocal(root, center)
+  const pivot = new THREE.Group()
+  pivot.name = 'steering-wheel-pivot'
+  pivot.position.copy(localCenter)
+  root.add(pivot)
+  root.updateMatrixWorld(true)
+  for (const mesh of candidates) pivot.attach(mesh)
+  return { pivot, center: localCenter }
+}
+
+export function createCarVisual(source: THREE.Object3D): CarVisual {
+  const root = new THREE.Group()
+  root.name = 'car-visual'
+  const model = source
+  model.rotation.y = Math.PI
+  model.updateMatrixWorld(true)
+  const initialBounds = new THREE.Box3().setFromObject(model)
+  const initialCenter = initialBounds.getCenter(new THREE.Vector3())
+  model.position.y -= initialBounds.min.y
+  model.position.z -= initialCenter.z
+  root.add(model)
+  root.updateMatrixWorld(true)
+
+  const steering = createSteeringPivot(root, model)
+  const cockpitAnchor = new THREE.Object3D()
+  cockpitAnchor.name = 'cockpit-anchor'
+  cockpitAnchor.position.copy(steering.center).add(new THREE.Vector3(0, 0.1, 0.32))
+  root.add(cockpitAnchor)
+
+  const wheels = WHEEL_DEFINITIONS.map((definition) => createWheel(root, model, definition))
+    .filter((wheel): wheel is CarWheelVisual => wheel !== null)
+  let spin = 0
+
+  return {
+    root,
+    wheels,
+    update(steeringInput: number, speed: number, delta: number): void {
+      const steeringAngle = THREE.MathUtils.clamp(steeringInput, -1, 1)
+      const roadSteeringAngle = (steeringAngle * 0.45) / (1 + Math.abs(speed) * 0.015)
+      spin -= (speed / 0.36) * Math.max(0, delta)
+      for (const wheel of wheels) {
+        const yawAngle = wheel.front ? -roadSteeringAngle : 0
+        wheel.yaw.rotation.y = yawAngle === 0 ? 0 : yawAngle
+        wheel.roll.rotation.x = spin % (Math.PI * 2)
+      }
+      if (steering.pivot) {
+        const steeringAngleZ = -steeringAngle * Math.PI
+        steering.pivot.rotation.z = steeringAngleZ === 0 ? 0 : steeringAngleZ
+      }
+    },
+    getRearWheelPositions(): Vec3[] {
+      root.updateMatrixWorld(true)
+      return wheels
+        .filter((wheel) => !wheel.front)
+        .map((wheel) => {
+          const position = wheel.roll.getWorldPosition(new THREE.Vector3())
+          return [position.x, position.y, position.z] as Vec3
+        })
+    },
+    getCockpitPosition(): Vec3 {
+      root.updateMatrixWorld(true)
+      const position = cockpitAnchor.getWorldPosition(new THREE.Vector3())
+      return [position.x, position.y, position.z] as Vec3
+    },
+  }
+}

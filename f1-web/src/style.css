@@ -170,57 +170,102 @@ canvas#game-canvas {
   position: absolute;
   bottom: var(--edge-bottom);
   left: var(--edge-left);
-  width: clamp(92px, 30vh, 140px);
-  aspect-ratio: 1;
-  border: 2px solid rgba(197, 231, 255, 0.5);
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(19, 35, 52, 0.76) 0 42%, rgba(5, 12, 22, 0.62) 43% 100%);
-  box-shadow: 0 5px 24px rgba(0, 0, 0, 0.28), inset 0 0 0 5px rgba(255, 255, 255, 0.035);
+  width: clamp(116px, 34vh, 164px);
+  aspect-ratio: 1.35;
+  border: 1px solid rgba(197, 231, 255, 0.58);
+  border-radius: 24% 24% 18% 18% / 30% 30% 22% 22%;
+  background: linear-gradient(145deg, #26394b, #080f19 72%);
+  box-shadow: 0 5px 24px rgba(0, 0, 0, 0.35), inset 0 0 0 3px rgba(255, 255, 255, 0.04);
+  clip-path: polygon(12% 0, 88% 0, 100% 20%, 94% 80%, 82% 100%, 18% 100%, 6% 80%, 0 20%);
   touch-action: none;
   user-select: none;
 }
 
 .steering-wheel__rotor {
   position: absolute;
-  inset: 9%;
-  border: 3px solid rgba(197, 231, 255, 0.72);
-  border-radius: 50%;
+  inset: 0;
   transform: rotate(0deg);
   will-change: transform;
 }
 
-.steering-wheel__hub {
+.steering-wheel__grip {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 24%;
-  aspect-ratio: 1;
-  border: 2px solid rgba(197, 231, 255, 0.72);
-  border-radius: 50%;
-  background: rgba(19, 35, 52, 0.9);
-  transform: translate(-50%, -50%);
+  top: 17%;
+  width: 23%;
+  height: 66%;
+  border: 1px solid rgba(197, 231, 255, 0.28);
+  border-radius: 45% 45% 35% 35%;
+  background: linear-gradient(90deg, #101c29, #34495b, #101c29);
 }
 
-.steering-wheel__marker {
+.steering-wheel__grip--left {
+  left: 5%;
+}
+
+.steering-wheel__grip--right {
+  right: 5%;
+}
+
+.steering-wheel__panel {
   position: absolute;
-  top: 4%;
-  left: 50%;
-  width: 7px;
-  height: 7px;
+  top: 19%;
+  right: 27%;
+  bottom: 19%;
+  left: 27%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 4px;
+  border: 1px solid rgba(141, 231, 255, 0.35);
+  border-radius: 9px;
+  background: #080e16;
+}
+
+.steering-wheel__shift-lights {
+  display: flex;
+  gap: 2px;
+}
+
+.steering-wheel__shift-lights span {
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
-  background: #ff5b62;
-  transform: translateX(-50%);
+  background: #55ff9a;
+  box-shadow: 0 0 4px rgba(85, 255, 154, 0.6);
+}
+
+.steering-wheel__display {
+  width: 76%;
+  padding: 2px;
+  border: 1px solid rgba(141, 231, 255, 0.25);
+  color: #8de7ff;
+  font-size: 8px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.steering-wheel__buttons {
+  display: flex;
+  gap: 3px;
+}
+
+.steering-wheel__buttons span {
+  color: #d9f7ff;
+  font-size: 6px;
+  font-weight: 800;
 }
 
 .steering-wheel__label {
   position: absolute;
-  bottom: 12%;
+  bottom: 5%;
   left: 50%;
   color: #d9f7ff;
-  font-size: 9px;
+  font-size: 7px;
   font-weight: 700;
   letter-spacing: 0.12em;
   transform: translateX(-50%);
+  pointer-events: none;
 }
 
 .pedal-cluster {
@@ -402,7 +447,7 @@ canvas#game-canvas {
   }
 
   .steering-wheel {
-    width: clamp(84px, 28vh, 112px);
+    width: clamp(100px, 30vh, 132px);
   }
 
   .telemetry {

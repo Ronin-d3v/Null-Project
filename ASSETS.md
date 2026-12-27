@@ -33,3 +33,12 @@
 - Changes: the scene was optimized with glTF-Transform using Meshopt compression and simplification while preserving the scene hierarchy. Geographic racing-line data is projected into the scene coordinate frame by the application.
 - Required notices and license texts are included in `f1-web/public/data/RACELINE-NOTICE.txt`, `LICENSE-raceline-code.txt`, `LICENSE-raceline-data.txt`, `LICENSE-cc-by-sa-4.0.txt`, `LICENSE-f1-circuits.txt`, and `RACELINE-PROVENANCE.md`.
 - Raceline is not affiliated with Formula 1, the FIA, or any circuit operator. The source provenance and its uncertainties are documented in the included provenance file.
+
+## Ferrari SF-25 car model
+
+- Source: [Ferrari SF-25 by Abu Saif on Sketchfab](https://sketchfab.com/3d-models/ferrari-sf-25-11b53fd8dc324ab7b7fed6b43c62e398).
+- File: `f1-web/public/models/f1-sf25.glb`.
+- License: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Required credit: “Ferrari SF-25” by Abu Saif, CC BY 4.0.
+- Changes: unused resources pruned, textures converted to WebP, Meshopt compression and geometry simplification applied for the browser game; mesh and material names are preserved.
+- The Ferrari, FIA and sponsor marks remain the property of their respective owners. This is a non-commercial technical demo and is not affiliated with Ferrari, FIA, Formula 1 or any sponsor; CC BY 4.0 does not grant trademark rights.
+- Notice and license: `f1-web/public/data/F1-CAR-NOTICE.txt` and `LICENSE-cc-by-4.0.txt`.

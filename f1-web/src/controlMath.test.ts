@@ -8,6 +8,7 @@ import {
   normalizeAngle,
   normalizeSensitivity,
   steeringFromDrag,
+  steeringWheelAngle,
 } from './controlMath'
 
 describe('mobile steering math', () => {
@@ -43,5 +44,11 @@ describe('mobile steering math', () => {
     expect(normalizeSensitivity(Number.NaN)).toBe(DEFAULT_SENSITIVITY)
     expect(normalizeSensitivity(0)).toBe(MIN_SENSITIVITY)
     expect(normalizeSensitivity(3)).toBe(MAX_SENSITIVITY)
+  })
+
+  it('maps steering to a racing wheel angle of plus or minus 180 degrees', () => {
+    expect(steeringWheelAngle(1)).toBe(-180)
+    expect(steeringWheelAngle(-1)).toBe(180)
+    expect(steeringWheelAngle(0)).toBe(0)
   })
 })

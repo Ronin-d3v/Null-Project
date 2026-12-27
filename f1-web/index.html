@@ -49,12 +49,21 @@
     </div>
 
     <div id="mobile-controls" role="group" aria-label="Мобильное управление">
-      <div id="steering-wheel" class="steering-wheel" role="slider" tabindex="0" aria-label="Руль" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+      <div id="steering-wheel" class="steering-wheel" role="slider" tabindex="0" aria-label="Гоночный руль" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
         <div id="steering-rotor" class="steering-wheel__rotor">
-          <span class="steering-wheel__hub"></span>
-          <span class="steering-wheel__marker"></span>
+          <span class="steering-wheel__grip steering-wheel__grip--left"></span>
+          <span class="steering-wheel__grip steering-wheel__grip--right"></span>
+          <span class="steering-wheel__panel">
+            <span class="steering-wheel__shift-lights" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span>
+            </span>
+            <span class="steering-wheel__display">ERS</span>
+            <span class="steering-wheel__buttons" aria-hidden="true">
+              <span>DRS</span><span>OK</span><span>PIT</span>
+            </span>
+          </span>
         </div>
-        <span class="steering-wheel__label">РУЛЬ</span>
+        <span class="steering-wheel__label">F1 WHEEL</span>
       </div>
 
       <div id="telemetry" class="telemetry" aria-label="Телометрия болида">
