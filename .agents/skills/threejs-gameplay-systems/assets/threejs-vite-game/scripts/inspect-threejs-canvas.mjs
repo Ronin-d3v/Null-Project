@@ -96,6 +96,15 @@ export function settleWait(wait, state) {
   return wait ?? (state ? 0 : 750);
 }
 
+function resolveCapturePath(report) {
+  const resolved = path.resolve(report);
+  const relative = path.relative(process.cwd(), resolved);
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new Error('capture report must stay inside the project directory');
+  }
+  return resolved;
+}
+
 export function readManifestCaptures(manifest) {
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
     throw new Error('manifest must be a JSON object');
@@ -114,8 +123,9 @@ export function readManifestCaptures(manifest) {
     if (typeof report !== 'string' || !report.endsWith('.json')) {
       throw new Error(`capture ${index} report must be a .json path`);
     }
-    return { mobile: mode === 'mobile', state, runId: manifest.runId, reportPath: report,
-      screenshotPath: report.replace(/\.json$/, '.png') };
+    const reportPath = resolveCapturePath(report);
+    return { mobile: mode === 'mobile', state, runId: manifest.runId, reportPath,
+      screenshotPath: reportPath.replace(/\.json$/, '.png') };
   });
 }
 
