@@ -10,10 +10,12 @@ export interface TrackData {
   width: number
   length: number
   points: [number, number][]
+  elevationMetres?: number[]
 }
 
 export interface TrackFrame {
   x: number
+  y: number
   z: number
   tangentX: number
   tangentZ: number
@@ -48,9 +50,13 @@ export class TrackPath {
   constructor(data: TrackData) {
     if (data.points.length < 3) throw new Error('Track needs at least three points')
     const points = [...data.points]
+    const elevations = points.map((_, index) => data.elevationMetres?.[index] ?? 0)
     const first = points[0]
     const last = points[points.length - 1]
-    if (first[0] === last[0] && first[1] === last[1]) points.pop()
+    if (first[0] === last[0] && first[1] === last[1]) {
+      points.pop()
+      elevations.pop()
+    }
     this.data = { ...data, points }
     this.frames = points.map((point, index) => {
       const previous = points[(index - 1 + points.length) % points.length]
@@ -60,6 +66,7 @@ export class TrackPath {
       const tangentZ = (next[1] - previous[1]) / tangentLength
       return {
         x: point[0],
+        y: elevations[index] ?? 0,
         z: point[1],
         tangentX,
         tangentZ,
@@ -92,7 +99,7 @@ export class TrackPath {
     const dz = next.z - frame.z
     const length = Math.hypot(dx, dz) || 1
     return {
-      position: [frame.x, 0.06, frame.z],
+      position: [frame.x, frame.y + 0.06, frame.z],
       rotation: Math.atan2(-dx / length, -dz / length),
     }
   }
@@ -184,7 +191,10 @@ export function createStrip(
       [end.x + normalX * (offset + width / 2), end.z + normalZ * (offset + width / 2)],
       [end.x + normalX * (offset - width / 2), end.z + normalZ * (offset - width / 2)],
     ]
-    for (const point of points) positions.push(point[0], y, point[1])
+    for (const [pointIndex, point] of points.entries()) {
+      const elevation = pointIndex < 2 ? start.y : end.y
+      positions.push(point[0], elevation + y, point[1])
+    }
     uvs.push(0, 0, 1, 0, 0, 1, 1, 1)
     indices.push(vertex, vertex + 1, vertex + 2, vertex + 2, vertex + 1, vertex + 3)
   }
@@ -224,10 +234,10 @@ export function createWall(
     const endX = end.x + normalX * offset
     const endZ = end.z + normalZ * offset
     positions.push(
-      startX, 0.05, startZ,
-      startX, height, startZ,
-      endX, 0.05, endZ,
-      endX, height, endZ
+      startX, start.y + 0.05, startZ,
+      startX, start.y + height, startZ,
+      endX, end.y + 0.05, endZ,
+      endX, end.y + height, endZ
     )
     indices.push(vertex, vertex + 2, vertex + 1, vertex + 1, vertex + 2, vertex + 3)
   }
@@ -247,16 +257,16 @@ function createStartLine(path: TrackPath): THREE.Mesh {
   const halfLength = 0.45
   const positions = [
     frame.x - frame.tangentX * halfLength + frame.normalX * halfWidth,
-    0.09,
+    frame.y + 0.09,
     frame.z - frame.tangentZ * halfLength + frame.normalZ * halfWidth,
     frame.x - frame.tangentX * halfLength - frame.normalX * halfWidth,
-    0.09,
+    frame.y + 0.09,
     frame.z - frame.tangentZ * halfLength - frame.normalZ * halfWidth,
     frame.x + frame.tangentX * halfLength + frame.normalX * halfWidth,
-    0.09,
+    frame.y + 0.09,
     frame.z + frame.tangentZ * halfLength + frame.normalZ * halfWidth,
     frame.x + frame.tangentX * halfLength - frame.normalX * halfWidth,
-    0.09,
+    frame.y + 0.09,
     frame.z + frame.tangentZ * halfLength - frame.normalZ * halfWidth,
   ]
   const geometry = new THREE.BufferGeometry()

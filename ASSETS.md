@@ -21,4 +21,15 @@
 - Source: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits), `gb-1948` / Silverstone Circuit.
 - License: MIT, Copyright (c) 2019-2025 Tomislav Bacinger.
 - The original GeoJSON feature and its license are included in `f1-web/public/data/`.
-- The JSON file in `public/data/silverstone.json` is a projected, meter-based version used for rendering and collision detection.
+- The JSON file in `public/data/silverstone.json` is a projected, meter-based version used by the legacy track tests.
+
+## Raceline Silverstone scene and circuit data
+
+- Source: [Raceline](https://github.com/aisaacs/raceline), Silverstone scene and circuit data.
+- Files: `f1-web/public/models/silverstone-raceline.glb` and `f1-web/public/data/raceline-silverstone.json`.
+- Original stylised scene artwork: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), Copyright (c) 2026 Braking Point contributors / Raceline.
+- Map-derived positions and circuit geometry: © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), via [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT).
+- Elevation from NASA SRTM, public domain; racing lines and corner data derived by Raceline.
+- Changes: the scene was optimized with glTF-Transform using Meshopt compression and simplification while preserving the scene hierarchy. Geographic racing-line data is projected into the scene coordinate frame by the application.
+- Required notices and license texts are included in `f1-web/public/data/RACELINE-NOTICE.txt`, `LICENSE-raceline-code.txt`, `LICENSE-raceline-data.txt`, `LICENSE-cc-by-sa-4.0.txt`, `LICENSE-f1-circuits.txt`, and `RACELINE-PROVENANCE.md`.
+- Raceline is not affiliated with Formula 1, the FIA, or any circuit operator. The source provenance and its uncertainties are documented in the included provenance file.

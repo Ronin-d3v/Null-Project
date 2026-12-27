@@ -1,23 +1,22 @@
 import './style.css'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { getCameraPose } from './camera'
 import type { CameraMode, Vec3 } from './camera'
 import { combineSteering } from './controlMath'
-import { addEnvironment } from './environment'
-import type { EnvironmentModels } from './environment'
 import { Hud } from './hud'
 import { MobileControls } from './mobileControls'
 import { RapierVehicle } from './rapierVehicle'
-import { TrackPath, buildTrack } from './track'
-import type { TrackData } from './track'
+import { createRacelineTrack } from './racelineTrack'
+import type { RacelineCircuitData } from './racelineTrack'
+import { TrackPath } from './track'
 
-const CAR_COLLISION_RADIUS = 1.25
 const MODEL_ROTATION_OFFSET = Math.PI
 const VISUAL_Y_OFFSET = 0.15
+const FALL_RESET_HEIGHT = -30
 
-// Scene setup
 const scene = new THREE.Scene()
 scene.background = new THREE.Color(0x87ceeb)
 scene.fog = new THREE.Fog(0x87ceeb, 1400, 4800)
@@ -31,35 +30,36 @@ const camera = new THREE.PerspectiveCamera(
 camera.position.set(0, 5, 10)
 
 const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
 renderer.setSize(window.innerWidth, window.innerHeight)
 renderer.shadowMap.enabled = true
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.toneMappingExposure = 1
 renderer.domElement.id = 'game-canvas'
 document.body.prepend(renderer.domElement)
 
-const ambientLight = new THREE.AmbientLight(0xffffff, 0.55)
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.45)
 scene.add(ambientLight)
 
-const directionalLight = new THREE.DirectionalLight(0xffffff, 1.1)
+const directionalLight = new THREE.DirectionalLight(0xffffff, 1.2)
 directionalLight.position.set(300, 500, 200)
 directionalLight.castShadow = true
-directionalLight.shadow.mapSize.width = 2048
-directionalLight.shadow.mapSize.height = 2048
+directionalLight.shadow.mapSize.width = 1024
+directionalLight.shadow.mapSize.height = 1024
+directionalLight.shadow.camera.left = -80
+directionalLight.shadow.camera.right = 80
+directionalLight.shadow.camera.top = 80
+directionalLight.shadow.camera.bottom = -80
+directionalLight.shadow.camera.near = 1
+directionalLight.shadow.camera.far = 1200
+directionalLight.shadow.camera.updateProjectionMatrix()
 scene.add(directionalLight)
-
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(5000, 5000),
-  new THREE.MeshStandardMaterial({ color: 0x39733e, roughness: 1 })
-)
-ground.rotation.x = -Math.PI / 2
-ground.receiveShadow = true
-scene.add(ground)
+scene.add(directionalLight.target)
 
 let vehicle: RapierVehicle | null = null
 let carModel: THREE.Group | null = null
 let trackPath: TrackPath | null = null
 let startLights: THREE.Group | null = null
-let barrierTemplate: THREE.Group | null = null
-let barriersPlaced = false
 let cameraMode: CameraMode = 'onboard'
 let steeringInput = 0
 let raceTime = 0
@@ -68,7 +68,7 @@ let lapStartTime = 0
 let bestLap: number | null = null
 let previousProgress = 0
 
-const loader = new GLTFLoader()
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 
 loader.load(
   '/models/formula-racer.glb',
@@ -97,88 +97,42 @@ loader.load(
   (error) => console.error('Error loading start lights:', error)
 )
 
-loader.load(
-  '/models/tyre-barrier.glb',
-  (gltf) => {
-    barrierTemplate = gltf.scene
-    placeBarriers()
-  },
-  undefined,
-  (error) => console.error('Error loading tyre barriers:', error)
-)
-
 function placeStartLights(): void {
   if (!startLights || !trackPath || startLights.parent) return
   const frame = trackPath.getFrames()[0]
-  startLights.position.set(frame.x, 0.05, frame.z)
+  startLights.position.set(frame.x, frame.y + 0.05, frame.z)
   startLights.rotation.y = Math.atan2(-frame.normalZ, frame.normalX)
   scene.add(startLights)
 }
 
-function placeBarriers(): void {
-  if (!barrierTemplate || !trackPath || barriersPlaced) return
-  const frames = trackPath.getFrames()
-  const offset = trackPath.data.width / 2 + 1.5
-  for (let index = 8; index < frames.length; index += 17) {
-    const frame = frames[index]
-    const side = index % 2 === 0 ? 1 : -1
-    const barrier = barrierTemplate.clone(true)
-    barrier.position.set(
-      frame.x + frame.normalX * side * offset,
-      0.05,
-      frame.z + frame.normalZ * side * offset
-    )
-    barrier.rotation.y = Math.atan2(-frame.tangentZ, frame.tangentX)
-    scene.add(barrier)
-  }
-  barriersPlaced = true
-}
-
-async function loadEnvironment(): Promise<void> {
-  if (!trackPath || !vehicle) return
-  const [pitGarages, grandstand, controlTower, gravelCorner, hdr] = await Promise.all([
-    loader.loadAsync('/models/pit-garage-block.glb'),
-    loader.loadAsync('/models/covered-race-grandstand.glb'),
-    loader.loadAsync('/models/race-control-tower.glb'),
-    loader.loadAsync('/models/track-corner-with-gravel.glb'),
-    new RGBELoader().loadAsync('/models/zwartkops_start_afternoon_1k.hdr'),
+async function loadTrack(): Promise<void> {
+  const [response, gltf, hdr] = await Promise.all([
+    fetch('/data/raceline-silverstone.json'),
+    loader.loadAsync('/models/silverstone-raceline.glb'),
+    new HDRLoader().loadAsync('/models/zwartkops_start_afternoon_1k.hdr'),
   ])
-  const models: EnvironmentModels = {
-    pitGarages: pitGarages.scene,
-    grandstand: grandstand.scene,
-    controlTower: controlTower.scene,
-    gravelCorner: gravelCorner.scene,
-  }
-  const placements = addEnvironment(scene, trackPath, models)
-  scene.updateMatrixWorld(true)
-  for (const placement of placements) {
-    vehicle.addObstacle(placement)
-  }
+  if (!response.ok) throw new Error(`Track request failed: ${response.status}`)
+  const data = (await response.json()) as RacelineCircuitData
+  trackPath = createRacelineTrack(data)
+
+  const trackScene = gltf.scene
+  trackScene.traverse((object) => {
+    if (object instanceof THREE.Mesh) {
+      object.castShadow = false
+      object.receiveShadow = true
+    }
+  })
+  scene.add(trackScene)
+
   hdr.mapping = THREE.EquirectangularReflectionMapping
   scene.environment = hdr
   scene.background = hdr
-}
 
-async function loadTrack(): Promise<void> {
-  const response = await fetch('/data/silverstone.json')
-  if (!response.ok) throw new Error(`Track request failed: ${response.status}`)
-  const data = (await response.json()) as TrackData
-  trackPath = new TrackPath(data)
-  const track = buildTrack(trackPath)
-  scene.add(track)
-  const road = track.children[0] as THREE.Mesh
-  vehicle = await RapierVehicle.create(trackPath, road)
-  try {
-    await loadEnvironment()
-  } catch (error) {
-    console.error('Error loading environment:', error)
-  }
+  vehicle = await RapierVehicle.createFromScene(trackPath, trackScene)
   setInitialPose()
   placeStartLights()
-  placeBarriers()
 }
 
-// Input handling
 const keys: { [key: string]: boolean } = {}
 const mobileControls = new MobileControls(document)
 const hud = new Hud(document)
@@ -225,7 +179,8 @@ window.addEventListener('blur', () => {
   mobileControls.releaseAll()
 })
 
-const clock = new THREE.Clock()
+const timer = new THREE.Timer()
+timer.connect(document)
 
 function setInitialPose(): void {
   if (!vehicle || !trackPath) return
@@ -256,13 +211,10 @@ function updateVehiclePhysics(delta: number): void {
   const brake = keys['s'] || keys['arrowdown'] || touchInput.brake ? 1 : 0
   vehicle.update({ steering: steeringInput, throttle, brake }, delta)
 
-  if (trackPath) {
-    const pose = vehicle.getPose()
-    const collision = trackPath.getCollision(pose.position, CAR_COLLISION_RADIUS)
-    if (collision && collision.distance > trackPath.data.width * 2) {
-      vehicle.reset(previousPose)
-      steeringInput = 0
-    }
+  const pose = vehicle.getPose()
+  if (pose.position[1] < FALL_RESET_HEIGHT) {
+    vehicle.reset(previousPose)
+    steeringInput = 0
   }
 }
 
@@ -276,6 +228,13 @@ function updateCarModel(): void {
   )
   carModel.rotation.y = pose.rotation + MODEL_ROTATION_OFFSET
   carModel.visible = cameraMode === 'chase'
+  directionalLight.position.set(
+    pose.position[0] + 300,
+    pose.position[1] + 500,
+    pose.position[2] + 200
+  )
+  directionalLight.target.position.set(pose.position[0], pose.position[1], pose.position[2])
+  directionalLight.target.updateMatrixWorld()
 }
 
 function updateCamera(): void {
@@ -312,9 +271,10 @@ function updateRace(position: Vec3): number {
   return raceTime - lapStartTime
 }
 
-function animate(): void {
+function animate(timestamp: number): void {
   requestAnimationFrame(animate)
-  const delta = Math.min(clock.getDelta(), 0.05)
+  timer.update(timestamp)
+  const delta = Math.min(timer.getDelta(), 0.05)
   raceTime += delta
   mobileControls.update(delta)
 
@@ -336,6 +296,7 @@ function animate(): void {
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight
   camera.updateProjectionMatrix()
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
   renderer.setSize(window.innerWidth, window.innerHeight)
 })
 
@@ -343,7 +304,9 @@ async function start(): Promise<void> {
   await loadTrack()
   setInitialPose()
   updateCamera()
-  animate()
+  await renderer.compileAsync(scene, camera)
+  timer.reset()
+  requestAnimationFrame(animate)
 }
 
 start().catch((error) => console.error('Failed to start F1 game:', error))

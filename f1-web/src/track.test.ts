@@ -55,4 +55,20 @@ describe('track path', () => {
     const road = group.children[0] as import('three').Mesh
     expect(road.geometry.getAttribute('position').count).toBeGreaterThan(0)
   })
+
+  it('preserves elevation for start poses and generated geometry', () => {
+    const path = new TrackPath({
+      ...square,
+      elevationMetres: [2, 3, 4, 5, 2],
+    })
+    expect(path.getStartPose().position[1]).toBeCloseTo(2.06)
+    expect(path.getFrames()[1].y).toBe(3)
+    const road = buildTrack(path).children[0] as import('three').Mesh
+    const positions = road.geometry.getAttribute('position')
+    let maximumY = Number.NEGATIVE_INFINITY
+    for (let index = 0; index < positions.count; index += 1) {
+      maximumY = Math.max(maximumY, positions.getY(index))
+    }
+    expect(maximumY).toBeGreaterThan(5)
+  })
 })
