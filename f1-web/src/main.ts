@@ -2,6 +2,8 @@ import './style.css'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import init, { CarPhysics } from './wasm/f1_physics.js'
+import { combineSteering } from './controlMath'
+import { MobileControls } from './mobileControls'
 
 // Scene setup
 const scene = new THREE.Scene()
@@ -19,7 +21,8 @@ camera.lookAt(0, 0, 0)
 const renderer = new THREE.WebGLRenderer({ antialias: true })
 renderer.setSize(window.innerWidth, window.innerHeight)
 renderer.shadowMap.enabled = true
-document.body.appendChild(renderer.domElement)
+renderer.domElement.id = 'game-canvas'
+document.body.prepend(renderer.domElement)
 
 // Lighting
 const ambientLight = new THREE.AmbientLight(0xffffff, 0.5)
@@ -80,13 +83,29 @@ loader.load(
 
 // Input handling
 const keys: { [key: string]: boolean } = {}
+const mobileControls = new MobileControls(document)
+
+function isFormField(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement
+  )
+}
 
 window.addEventListener('keydown', (event) => {
+  if (isFormField(event.target)) return
   keys[event.key.toLowerCase()] = true
 })
 
 window.addEventListener('keyup', (event) => {
+  if (isFormField(event.target)) return
   keys[event.key.toLowerCase()] = false
+})
+
+window.addEventListener('blur', () => {
+  for (const key of Object.keys(keys)) keys[key] = false
+  mobileControls.releaseAll()
 })
 
 // Game loop
@@ -102,41 +121,49 @@ function animate() {
   requestAnimationFrame(animate)
 
   const delta = clock.getDelta()
+  mobileControls.update(delta)
 
   // Update car physics using Rust WASM
   if (carPhysics) {
     updateCarPhysicsRust(delta)
     updateCarModel()
+    mobileControls.updateTelemetry(carPhysics.get_speed())
   }
 
   renderer.render(scene, camera)
 }
 
+function keyboardSteering(): number {
+  const left = keys['a'] || keys['arrowleft']
+  const right = keys['d'] || keys['arrowright']
+  return (left ? 1 : 0) + (right ? -1 : 0)
+}
+
 function updateCarPhysicsRust(delta: number) {
   if (!carPhysics) return
-  
+
+  const touchInput = mobileControls.getInput()
+  const targetSteering = combineSteering(keyboardSteering(), touchInput.steering)
+  const steeringError = targetSteering - carPhysics.get_steering()
+
+  if (Math.abs(steeringError) > 0.001) {
+    const steeringDelta = delta * Math.min(1, Math.abs(steeringError))
+    if (steeringError > 0) {
+      carPhysics.steer_left(steeringDelta)
+    } else {
+      carPhysics.steer_right(steeringDelta)
+    }
+  }
+
   // Acceleration (W or ArrowUp)
-  if (keys['w'] || keys['arrowup']) {
+  if (keys['w'] || keys['arrowup'] || touchInput.accelerate) {
     carPhysics.accelerate(delta)
   }
   // Braking (S or ArrowDown)
-  if (keys['s'] || keys['arrowdown']) {
+  if (keys['s'] || keys['arrowdown'] || touchInput.brake) {
     carPhysics.brake(delta)
   }
-  // Steering left (A or ArrowLeft)
-  if (keys['a'] || keys['arrowleft']) {
-    carPhysics.steer_left(delta)
-  }
-  // Steering right (D or ArrowRight)
-  if (keys['d'] || keys['arrowright']) {
-    carPhysics.steer_right(delta)
-  }
-  
-  // Return steering to center
-  if (!keys['a'] && !keys['arrowleft'] && !keys['d'] && !keys['arrowright']) {
-    carPhysics.center_steering(delta)
-  }
-  
+
   // Update position
   carPhysics.update(delta)
 }
