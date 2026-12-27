@@ -15,13 +15,19 @@ import {
 } from './racelineScene'
 import { TRACK_WALL_OFFSET } from './track'
 import type { TrackFrame, TrackPath } from './track'
+import {
+  WHEEL_RADIUS,
+  WHEEL_SUSPENSION_REST_LENGTH,
+  getDrivetrainForce,
+  getRoadSteeringAngle,
+} from './vehicleDynamics'
+import type { WheelId, WheelNodeState } from './vehicleDynamics'
 
 const FIXED_STEP = 1 / 60
 const CHASSIS_MASS = 800
-const ENGINE_FORCE = 14000
 const BRAKE_IMPULSE = 200
-const MAX_FORWARD_SPEED = 100
 const ANGULAR_DAMPING = 1.5
+const WHEEL_IDS: readonly WheelId[] = ['FL', 'FR', 'RL', 'RR']
 
 export interface VehicleInput {
   steering: number
@@ -157,8 +163,8 @@ export class RapierVehicle {
         wheel,
         { x: 0, y: -1, z: 0 },
         { x: 1, y: 0, z: 0 },
-        0.25,
-        0.36
+        WHEEL_SUSPENSION_REST_LENGTH,
+        WHEEL_RADIUS
       )
     }
     for (let index = 0; index < wheels.length; index += 1) {
@@ -210,6 +216,27 @@ export class RapierVehicle {
       velocity: [velocity.x, velocity.y, velocity.z],
       lateralSlip: Math.min(Math.abs(lateral) / 18, 1),
     }
+  }
+
+  getWheelStates(): WheelNodeState[] {
+    return WHEEL_IDS.map((id, index) => {
+      const restLength =
+        this.controller.wheelSuspensionRestLength(index) ??
+        WHEEL_SUSPENSION_REST_LENGTH
+      const suspensionLength =
+        this.controller.wheelSuspensionLength(index) ?? restLength
+      return {
+        id,
+        steering: this.controller.wheelSteering(index) ?? 0,
+        rotation: this.controller.wheelRotation(index) ?? 0,
+        suspensionOffset: restLength - suspensionLength,
+        contact: this.controller.wheelIsInContact(index),
+        normalLoad: this.controller.wheelSuspensionForce(index) ?? 0,
+        longitudinalForce:
+          (this.controller.wheelForwardImpulse(index) ?? 0) / FIXED_STEP,
+        lateralForce: (this.controller.wheelSideImpulse(index) ?? 0) / FIXED_STEP,
+      }
+    })
   }
 
   reset(pose: { position: Vec3; rotation: number }): void {
@@ -346,14 +373,12 @@ export class RapierVehicle {
 
   private step(input: VehicleInput): void {
     const forwardSpeed = this.getForwardSpeed()
-    const speed = Math.abs(forwardSpeed)
-    const steeringAngle = (input.steering * 0.45) / (1 + speed * 0.015)
+    const steeringAngle = getRoadSteeringAngle(input.steering, forwardSpeed)
     const throttle = input.brake > 0 ? 0 : input.throttle
-    const speedFactor = Math.max(0, Math.min(1, 1 - forwardSpeed / MAX_FORWARD_SPEED))
-    const engineForce = throttle * ENGINE_FORCE * speedFactor
+    const engineForce = getDrivetrainForce(forwardSpeed, throttle)
     for (const index of [0, 1]) this.controller.setWheelSteering(index, steeringAngle)
     for (const index of [2, 3]) {
-      this.controller.setWheelEngineForce(index, engineForce)
+      this.controller.setWheelEngineForce(index, engineForce / 2)
     }
     for (let index = 0; index < 4; index += 1) {
       this.controller.setWheelBrake(index, input.brake * BRAKE_IMPULSE)

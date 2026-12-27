@@ -1,6 +1,7 @@
 import { clamp } from './controlMath'
+import { MAX_FORWARD_SPEED } from './vehicleDynamics'
 
-export const MAX_PHYSICS_SPEED = 100
+export const MAX_PHYSICS_SPEED = MAX_FORWARD_SPEED
 export const IDLE_RPM = 4000
 export const MAX_RPM = 12000
 
