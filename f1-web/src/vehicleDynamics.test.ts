@@ -4,6 +4,7 @@ import {
   getDrivetrainForce,
   getLimitedSlipDriveForces,
   getRoadSteeringAngle,
+  getReverseDriveForce,
   WHEEL_LAYOUT,
 } from './vehicleDynamics'
 
@@ -35,6 +36,15 @@ describe('vehicle dynamics', () => {
   it('scales drive force with throttle and cuts it when released', () => {
     expect(getDrivetrainForce(50, 0)).toBe(0)
     expect(getDrivetrainForce(50, 0.5)).toBeCloseTo(getDrivetrainForce(50, 1) / 2)
+  })
+
+  it('limits reverse force and tapers it at the reverse speed cap', () => {
+    expect(getReverseDriveForce(0, 0)).toBe(0)
+    expect(getReverseDriveForce(0, 1)).toBe(-3500)
+    expect(getReverseDriveForce(-12, 1)).toBe(0)
+    expect(Math.abs(getReverseDriveForce(-10, 1))).toBeLessThan(
+      Math.abs(getReverseDriveForce(-5, 1))
+    )
   })
 
   it('applies Ackermann geometry to the inner and outer front wheels', () => {
