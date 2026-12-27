@@ -290,7 +290,12 @@ function updateCarModel(delta: number): void {
     pose.position[1] + VISUAL_Y_OFFSET,
     pose.position[2]
   )
-  carVisual.root.rotation.y = pose.rotation
+  carVisual.root.quaternion.set(
+    pose.quaternion.x,
+    pose.quaternion.y,
+    pose.quaternion.z,
+    pose.quaternion.w
+  )
   carVisual.root.visible = true
   carVisual.update(steeringInput, pose.speed, delta)
   directionalLight.position.set(
@@ -307,7 +312,11 @@ function updateCamera(): void {
   const pose = vehicle.getPose()
   let cameraPose
   if (cameraMode === 'onboard' && carVisual) {
-    cameraPose = getCockpitCameraPose(carVisual.getCockpitPosition(), pose.rotation)
+    cameraPose = getCockpitCameraPose(
+      carVisual.getCockpitPosition(),
+      pose.rotation,
+      pose.quaternion
+    )
   } else {
     const visualPosition: Vec3 = [
       pose.position[0],

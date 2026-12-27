@@ -21,6 +21,7 @@ const CHASSIS_MASS = 800
 const ENGINE_FORCE = 14000
 const BRAKE_IMPULSE = 200
 const MAX_FORWARD_SPEED = 100
+const ANGULAR_DAMPING = 1.5
 
 export interface VehicleInput {
   steering: number
@@ -28,9 +29,17 @@ export interface VehicleInput {
   brake: number
 }
 
+export interface VehicleQuaternion {
+  x: number
+  y: number
+  z: number
+  w: number
+}
+
 export interface VehiclePose {
   position: Vec3
   rotation: number
+  quaternion: VehicleQuaternion
   speed: number
   velocity: Vec3
   lateralSlip: number
@@ -73,7 +82,7 @@ export function getTrimeshData(object: THREE.Object3D): TrimeshData | null {
   }
 }
 
-export function quaternionFromYaw(yaw: number): { x: number; y: number; z: number; w: number } {
+export function quaternionFromYaw(yaw: number): VehicleQuaternion {
   return {
     x: 0,
     y: Math.sin(yaw / 2),
@@ -86,6 +95,7 @@ export class RapierVehicle {
   private readonly world: World
   private readonly body: RigidBody
   private readonly controller: DynamicRayCastVehicleController
+  private readonly drivableColliders = new Set<number>()
   private accumulator = 0
 
   private constructor(
@@ -123,11 +133,11 @@ export class RapierVehicle {
         .setTranslation(start.position[0], start.position[1], start.position[2])
         .setRotation(quaternionFromYaw(start.rotation))
         .setCcdEnabled(true)
+        .setAngularDamping(ANGULAR_DAMPING)
     )
-    body.setEnabledRotations(false, true, false, true)
     world.createCollider(
       RAPIER.ColliderDesc.cuboid(1, 0.35, 3)
-        .setTranslation(0, 0.8, 0)
+        .setTranslation(0, 0.55, 0)
         .setMass(CHASSIS_MASS)
         .setFriction(0.8),
       body
@@ -185,7 +195,7 @@ export class RapierVehicle {
     const position = this.body.translation()
     const rotation = this.body.rotation()
     const velocity = this.body.linvel()
-    const yaw = this.getYaw(rotation.y, rotation.w)
+    const yaw = this.getYaw(rotation)
     const forwardX = -Math.sin(yaw)
     const forwardZ = -Math.cos(yaw)
     const rightX = Math.cos(yaw)
@@ -195,6 +205,7 @@ export class RapierVehicle {
     return {
       position: [position.x, position.y, position.z],
       rotation: yaw,
+      quaternion: { ...rotation },
       speed,
       velocity: [velocity.x, velocity.y, velocity.z],
       lateralSlip: Math.min(Math.abs(lateral) / 18, 1),
@@ -226,12 +237,13 @@ export class RapierVehicle {
       const isBarrier = names.some(
         (name) => name.startsWith('barrier') || name.startsWith('tyrebarrier')
       )
-      this.world.createCollider(
+      const collider = this.world.createCollider(
         RAPIER.ColliderDesc.trimesh(data.vertices, data.indices)
           .setFriction(isBarrier ? 0.45 : 0.9)
           .setRestitution(isBarrier ? 0.2 : 0.05),
         staticBody
       )
+      if (!isBarrier) this.drivableColliders.add(collider.handle)
       colliderCount += 1
     }
     if (colliderCount === 0) throw new Error('Raceline collision meshes are empty')
@@ -250,23 +262,25 @@ export class RapierVehicle {
 
   private addEnvironment(trackPath: TrackPath, road: THREE.Mesh): void {
     const staticBody = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed())
-    this.world.createCollider(
+    const ground = this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(3000, 0.1, 3000)
         .setTranslation(0, -0.1, 0)
         .setFriction(0.65),
       staticBody
     )
+    this.drivableColliders.add(ground.handle)
 
     const geometry = road.geometry
     const position = geometry.getAttribute('position')
     if (!geometry.index) throw new Error('Track road must have indices')
-    this.world.createCollider(
+    const roadCollider = this.world.createCollider(
       RAPIER.ColliderDesc.trimesh(
         new Float32Array(position.array),
         new Uint32Array(geometry.index.array)
       ).setFriction(1),
       staticBody
     )
+    this.drivableColliders.add(roadCollider.handle)
 
     const frames = trackPath.getFrames()
     const pitLane = getPitLaneLayout(trackPath)
@@ -346,10 +360,7 @@ export class RapierVehicle {
     }
 
     const velocity = this.body.linvel()
-    const aerodynamicForce = getAerodynamicForces(
-      [velocity.x, velocity.y, velocity.z],
-      input.steering
-    )
+    const aerodynamicForce = getAerodynamicForces([velocity.x, velocity.y, velocity.z])
     this.body.resetForces(false)
     if (
       aerodynamicForce.x !== 0 ||
@@ -358,18 +369,22 @@ export class RapierVehicle {
     ) {
       this.body.addForce(aerodynamicForce, true)
     }
-    this.controller.updateVehicle(FIXED_STEP)
+    this.controller.updateVehicle(FIXED_STEP, undefined, undefined, (collider) =>
+      this.drivableColliders.has(collider.handle)
+    )
     this.world.step()
   }
 
   private getForwardSpeed(): number {
     const velocity = this.body.linvel()
-    const yaw = this.getYaw(this.body.rotation().y, this.body.rotation().w)
+    const yaw = this.getYaw(this.body.rotation())
     return velocity.x * -Math.sin(yaw) + velocity.z * -Math.cos(yaw)
   }
 
-  private getYaw(y: number, w: number): number {
-    const yaw = 2 * Math.atan2(y, w)
-    return Math.atan2(Math.sin(yaw), Math.cos(yaw))
+  private getYaw(rotation: VehicleQuaternion): number {
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(
+      new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w)
+    )
+    return Math.atan2(-forward.x, -forward.z)
   }
 }

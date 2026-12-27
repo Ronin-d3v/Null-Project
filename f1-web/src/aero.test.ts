@@ -21,11 +21,10 @@ describe('aerodynamic forces', () => {
     expect(force.y).toBeLessThan(0)
   })
 
-  it('adds downforce in a steering input without changing drag', () => {
-    const straight = getAerodynamicForces([60, 0, 0], 0)
-    const cornering = getAerodynamicForces([60, 0, 0], 1)
-    expect(cornering.y).toBeLessThan(straight.y)
-    expect(cornering.x).toBeCloseTo(straight.x)
+  it('uses horizontal speed without adding artificial vertical or steering forces', () => {
+    const level = getAerodynamicForces([60, 0, 0])
+    const descending = getAerodynamicForces([60, -20, 0])
+    expect(descending).toEqual(level)
   })
 
   it('does not create downforce from vertical motion alone', () => {

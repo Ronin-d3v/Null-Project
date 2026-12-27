@@ -93,32 +93,41 @@ function createSteeringPivot(root: THREE.Group, model: THREE.Object3D): {
   pivot: THREE.Group | null
   center: THREE.Vector3
 } {
-  let seed: THREE.Mesh | null = null
+  let steeringRoot: THREE.Object3D | null = null
   model.traverse((object) => {
-    if (seed || !(object instanceof THREE.Mesh)) return
-    if (materialNames(object).some((name) => /STEERINGWHEEL(?!_DECAL)/i.test(name))) {
-      seed = object
+    if (steeringRoot) return
+    if (/^STEER_HR_/i.test(object.name) || /steering_wheel/i.test(object.name)) {
+      steeringRoot = object
     }
   })
 
-  let center: THREE.Vector3
-  if (seed) {
-    center = meshCenter(seed)
-  } else {
-    let steeringRoot: THREE.Object3D | null = null
+  let seed: THREE.Mesh | null = null
+  if (!steeringRoot) {
     model.traverse((object) => {
-      if (!steeringRoot && /steering_wheel|Steering_Wheel/.test(object.name)) steeringRoot = object
+      if (seed || !(object instanceof THREE.Mesh)) return
+      if (materialNames(object).some((name) => /STEERINGWHEEL(?!_DECAL)/i.test(name))) {
+        seed = object
+      }
     })
-    if (!steeringRoot) return { pivot: null, center: new THREE.Vector3(0, 0.8, 0) }
-    center = new THREE.Box3().setFromObject(steeringRoot).getCenter(new THREE.Vector3())
   }
 
   const candidates: THREE.Mesh[] = []
-  model.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return
-    if (!materialNames(object).some((name) => STEERING_MATERIAL.test(name))) return
-    if (meshCenter(object).distanceTo(center) <= 0.35) candidates.push(object)
-  })
+  let center: THREE.Vector3
+  if (steeringRoot) {
+    center = new THREE.Box3().setFromObject(steeringRoot).getCenter(new THREE.Vector3())
+  } else if (seed) {
+    center = meshCenter(seed)
+  } else {
+    return { pivot: null, center: new THREE.Vector3(0, 0.8, 0) }
+  }
+
+  if (!steeringRoot) {
+    model.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return
+      if (!materialNames(object).some((name) => STEERING_MATERIAL.test(name))) return
+      if (meshCenter(object).distanceTo(center) <= 0.35) candidates.push(object)
+    })
+  }
 
   const localCenter = toRootLocal(root, center)
   const pivot = new THREE.Group()
@@ -126,7 +135,11 @@ function createSteeringPivot(root: THREE.Group, model: THREE.Object3D): {
   pivot.position.copy(localCenter)
   root.add(pivot)
   root.updateMatrixWorld(true)
-  for (const mesh of candidates) pivot.attach(mesh)
+  if (steeringRoot) {
+    pivot.attach(steeringRoot)
+  } else {
+    for (const mesh of candidates) pivot.attach(mesh)
+  }
   return { pivot, center: localCenter }
 }
 
@@ -146,7 +159,7 @@ export function createCarVisual(source: THREE.Object3D): CarVisual {
   const steering = createSteeringPivot(root, model)
   const cockpitAnchor = new THREE.Object3D()
   cockpitAnchor.name = 'cockpit-anchor'
-  cockpitAnchor.position.copy(steering.center).add(new THREE.Vector3(0, 0.1, 0.32))
+  cockpitAnchor.position.copy(steering.center).add(new THREE.Vector3(0, 0.28, 0.38))
   root.add(cockpitAnchor)
 
   const wheels = WHEEL_DEFINITIONS.map((definition) => createWheel(root, model, definition))

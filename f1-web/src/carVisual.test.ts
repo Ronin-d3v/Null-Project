@@ -31,7 +31,9 @@ function makeCar(): THREE.Group {
   steering.name = 'steering_wheel_test'
   steering.position.set(0, 0.65, -0.4)
   const wheel = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.17, 0.1), material('FERRARI_STEERINGWHEEL'))
-  steering.add(wheel)
+  const display = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.01), material('GENERIC_LCD'))
+  display.name = 'DISPLAY_DATA_test'
+  steering.add(wheel, display)
   model.add(steering)
   return model
 }
@@ -50,7 +52,9 @@ describe('car visual adapter', () => {
     visual.update(1, 10, 0.1)
     expect(front?.yaw.rotation.y).toBeCloseTo(-0.45 / (1 + 10 * 0.015))
     expect(front?.roll.rotation.x).not.toBe(0)
-    expect(visual.root.getObjectByName('steering-wheel-pivot')?.rotation.z).toBeCloseTo(-Math.PI)
+    const pivot = visual.root.getObjectByName('steering-wheel-pivot')
+    expect(pivot?.rotation.z).toBeCloseTo(-Math.PI)
+    expect(pivot?.getObjectByName('DISPLAY_DATA_test')).toBeDefined()
     expect(visual.getRearWheelPositions()).toHaveLength(2)
     expect(visual.getCockpitPosition().every(Number.isFinite)).toBe(true)
   })

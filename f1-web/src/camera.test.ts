@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { getCameraPose, getCockpitCameraPose } from './camera'
 
@@ -24,5 +25,14 @@ describe('camera poses', () => {
     expect(pose.position).toEqual([0.2, 0.8, -0.1])
     expect(pose.target[2]).toBeLessThan(pose.position[2])
     expect(pose.target[1]).toBeLessThan(pose.position[1])
+  })
+
+  it('tilts the cockpit view with the vehicle orientation', () => {
+    const orientation = new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(1, 0, 0),
+      0.2
+    )
+    const pose = getCockpitCameraPose([0, 1, 0], 0, orientation)
+    expect(pose.target[1]).toBeGreaterThan(pose.position[1])
   })
 })

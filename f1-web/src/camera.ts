@@ -1,3 +1,5 @@
+import * as THREE from 'three'
+
 export type CameraMode = 'onboard' | 'chase'
 export type Vec3 = [number, number, number]
 
@@ -6,15 +8,29 @@ export interface CameraPose {
   target: Vec3
 }
 
-export function getCockpitCameraPose(position: Vec3, rotation: number): CameraPose {
-  const forwardX = -Math.sin(rotation)
-  const forwardZ = -Math.cos(rotation)
+export function getCockpitCameraPose(
+  position: Vec3,
+  rotation: number,
+  quaternion?: { x: number; y: number; z: number; w: number }
+): CameraPose {
+  let forward = new THREE.Vector3(-Math.sin(rotation), 0, -Math.cos(rotation))
+  let up = new THREE.Vector3(0, 1, 0)
+  if (quaternion) {
+    const orientation = new THREE.Quaternion(
+      quaternion.x,
+      quaternion.y,
+      quaternion.z,
+      quaternion.w
+    )
+    forward = new THREE.Vector3(0, 0, -1).applyQuaternion(orientation)
+    up = new THREE.Vector3(0, 1, 0).applyQuaternion(orientation)
+  }
   return {
     position,
     target: [
-      position[0] + forwardX * 20,
-      position[1] - 0.08,
-      position[2] + forwardZ * 20,
+      position[0] + forward.x * 20 - up.x * 0.08,
+      position[1] + forward.y * 20 - up.y * 0.08,
+      position[2] + forward.z * 20 - up.z * 0.08,
     ],
   }
 }
