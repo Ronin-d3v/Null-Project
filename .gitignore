@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Rust
+target/
+
+# Godot
+.godot/
+*.import
+
+# IDE
+.vscode/
+.idea/
