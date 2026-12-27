@@ -11,6 +11,16 @@
       <p>W/↑ газ · S/↓ тормоз · A/D или ←/→ руль · C камера</p>
     </div>
 
+    <div id="race-hud" aria-label="Информация о заезде">
+      <div class="race-hud__eyebrow">ROUND 01 / BRITISH GP</div>
+      <div class="race-hud__track">SILVERSTONE</div>
+      <div class="race-hud__stats">
+        <div><span>LAP</span><strong id="lap-value">1</strong></div>
+        <div><span>TIME</span><strong id="lap-time-value">00:00.000</strong></div>
+        <div><span>BEST</span><strong id="best-lap-value">--:--.---</strong></div>
+      </div>
+    </div>
+
     <button id="settings-toggle" class="icon-button" type="button" aria-label="Настройки" aria-expanded="false" aria-controls="settings-panel">
       ⚙
     </button>
@@ -47,18 +57,33 @@
         <span class="steering-wheel__label">РУЛЬ</span>
       </div>
 
-      <div id="telemetry" class="telemetry" aria-label="Тахометр и спидометр">
-        <div class="telemetry__values">
-          <div class="telemetry__item">
-            <span id="speed-value" class="telemetry__value">0</span>
-            <span class="telemetry__unit">KM/H</span>
-          </div>
-          <div class="telemetry__item">
-            <span id="rpm-value" class="telemetry__value">4000</span>
-            <span class="telemetry__unit">RPM</span>
+      <div id="telemetry" class="telemetry" aria-label="Телометрия болида">
+        <div class="telemetry__header">
+          <span id="gear-value" class="telemetry__gear">N</span>
+          <span class="telemetry__header-label">GEAR</span>
+          <span class="telemetry__live">LIVE</span>
+        </div>
+        <div class="telemetry__speed">
+          <span id="speed-value" class="telemetry__value">0</span>
+          <span class="telemetry__unit">KM/H</span>
+        </div>
+        <div class="telemetry__rpm-row">
+          <span id="rpm-value">4000</span>
+          <span class="telemetry__unit">RPM</span>
+          <div class="shift-lights" aria-hidden="true">
+            <span class="shift-light"></span><span class="shift-light"></span><span class="shift-light"></span><span class="shift-light"></span>
+            <span class="shift-light"></span><span class="shift-light"></span><span class="shift-light"></span><span class="shift-light"></span>
           </div>
         </div>
         <div class="telemetry__tach" aria-hidden="true"><span id="tach-fill"></span></div>
+        <div class="telemetry__inputs">
+          <div><span>THR</span><div class="telemetry__meter"><span id="throttle-fill"></span></div></div>
+          <div><span>BRK</span><div class="telemetry__meter telemetry__meter--brake"><span id="brake-fill"></span></div></div>
+        </div>
+        <div class="telemetry__grip">
+          <span id="grip-value">GRIP 100%</span>
+          <div class="telemetry__meter telemetry__meter--grip"><span id="grip-fill"></span></div>
+        </div>
       </div>
 
       <div class="pedal-cluster" aria-label="Педали">

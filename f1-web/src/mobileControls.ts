@@ -6,7 +6,6 @@ import {
   pointerAngle,
   steeringFromDrag,
 } from './controlMath'
-import { getTelemetry } from './telemetry'
 import { isPedalPressed } from './pedalState'
 import type { Pedal } from './pedalState'
 
@@ -65,9 +64,6 @@ export class MobileControls {
   private readonly brakePedal: HTMLButtonElement
   private readonly sensitivityInput: HTMLInputElement
   private readonly sensitivityValue: HTMLElement
-  private readonly speedValue: HTMLElement
-  private readonly rpmValue: HTMLElement
-  private readonly tachFill: HTMLElement
   private sensitivity = DEFAULT_SENSITIVITY
   private targetSteering = 0
   private visualSteering = 0
@@ -76,9 +72,6 @@ export class MobileControls {
   private dragStartSteering = 0
   private readonly pedalPointers = new Map<number, Pedal>()
   private readonly keyboardPedals = new Set<Pedal>()
-  private lastSpeed = -1
-  private lastRpm = -1
-  private lastRpmRatio = -1
 
   constructor(root: ParentNode) {
     this.wheel = requiredElement<HTMLElement>(root, '#steering-wheel')
@@ -90,9 +83,6 @@ export class MobileControls {
       '#steering-sensitivity'
     )
     this.sensitivityValue = requiredElement<HTMLElement>(root, '#sensitivity-value')
-    this.speedValue = requiredElement<HTMLElement>(root, '#speed-value')
-    this.rpmValue = requiredElement<HTMLElement>(root, '#rpm-value')
-    this.tachFill = requiredElement<HTMLElement>(root, '#tach-fill')
 
     this.sensitivity = readSensitivity()
     this.sensitivityInput.value = String(this.sensitivity)
@@ -109,7 +99,6 @@ export class MobileControls {
     })
     this.updateWheel()
     this.updatePedals()
-    this.updateTelemetry(0)
   }
 
   getInput(): DriveInput {
@@ -124,22 +113,6 @@ export class MobileControls {
     const factor = 1 - Math.exp(-Math.max(0, delta) * 14)
     this.visualSteering += (this.targetSteering - this.visualSteering) * factor
     this.updateWheel()
-  }
-
-  updateTelemetry(speed: number): void {
-    const telemetry = getTelemetry(speed)
-    if (telemetry.speedKmh !== this.lastSpeed) {
-      this.speedValue.textContent = String(telemetry.speedKmh)
-      this.lastSpeed = telemetry.speedKmh
-    }
-    if (telemetry.rpm !== this.lastRpm) {
-      this.rpmValue.textContent = String(telemetry.rpm)
-      this.lastRpm = telemetry.rpm
-    }
-    if (telemetry.rpmRatio !== this.lastRpmRatio) {
-      this.tachFill.style.transform = `scaleX(${telemetry.rpmRatio})`
-      this.lastRpmRatio = telemetry.rpmRatio
-    }
   }
 
   releaseAll(): void {

@@ -410,6 +410,227 @@ canvas#game-canvas {
   }
 }
 
+#race-hud {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 20;
+  min-width: 220px;
+  padding: 10px 12px;
+  border: 1px solid rgba(141, 231, 255, 0.22);
+  border-radius: 12px;
+  background: rgba(5, 12, 22, 0.72);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+.race-hud__eyebrow {
+  color: #8de7ff;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.race-hud__track {
+  margin-top: 3px;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+
+.race-hud__stats {
+  display: flex;
+  gap: 18px;
+  margin-top: 9px;
+}
+
+.race-hud__stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.race-hud__stats span {
+  color: #8fa4b8;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.race-hud__stats strong {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.telemetry {
+  width: clamp(154px, 42vw, 190px);
+}
+
+.telemetry__header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.telemetry__gear {
+  color: #8de7ff;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.telemetry__header-label,
+.telemetry__live {
+  color: #8fa4b8;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.telemetry__live {
+  margin-left: auto;
+  color: #55ff9a;
+}
+
+.telemetry__speed {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-top: 3px;
+}
+
+.telemetry__speed .telemetry__value {
+  font-size: 30px;
+}
+
+.telemetry__rpm-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.shift-lights {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.shift-light {
+  width: 4px;
+  height: 7px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.shift-light.is-on {
+  background: #55ff9a;
+  box-shadow: 0 0 5px rgba(85, 255, 154, 0.65);
+}
+
+.shift-light.is-on:nth-child(n + 6) {
+  background: #ffd166;
+}
+
+.shift-light.is-on:nth-child(n + 8) {
+  background: #ff4d4d;
+}
+
+.telemetry__inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin-top: 7px;
+}
+
+.telemetry__inputs div > span,
+.telemetry__grip > span {
+  color: #8fa4b8;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.telemetry__meter {
+  height: 3px;
+  margin-top: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.telemetry__meter > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #55ff9a;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.telemetry__meter--brake > span {
+  background: #ff5b62;
+}
+
+.telemetry__meter--grip > span {
+  background: #8de7ff;
+}
+
+.telemetry__grip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+}
+
+.telemetry__grip .telemetry__meter {
+  flex: 1;
+  margin-top: 0;
+}
+
+@media (max-width: 900px) {
+  #race-hud {
+    min-width: 190px;
+    padding: 8px 10px;
+  }
+
+  .race-hud__track {
+    font-size: 16px;
+  }
+
+  .race-hud__stats {
+    gap: 12px;
+    margin-top: 6px;
+  }
+}
+
+@media (max-height: 420px) and (orientation: landscape) {
+  #race-hud {
+    min-width: 170px;
+  }
+
+  .race-hud__eyebrow,
+  .race-hud__stats span {
+    font-size: 6px;
+  }
+
+  .race-hud__track {
+    font-size: 14px;
+  }
+
+  .race-hud__stats strong {
+    font-size: 10px;
+  }
+
+  .telemetry__speed .telemetry__value {
+    font-size: 24px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pedal,
   #tach-fill {
