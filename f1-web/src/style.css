@@ -189,36 +189,25 @@ canvas#game-canvas {
   will-change: transform;
 }
 
-.steering-wheel__spoke {
+.steering-wheel__hub {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 43%;
-  height: 5px;
-  border-radius: 4px;
-  background: rgba(197, 231, 255, 0.78);
-  transform-origin: left center;
-}
-
-.steering-wheel__spoke--left {
-  transform: rotate(180deg);
-}
-
-.steering-wheel__spoke--right {
-  transform: rotate(0deg);
-}
-
-.steering-wheel__spoke--bottom {
-  transform: rotate(90deg);
+  width: 24%;
+  aspect-ratio: 1;
+  border: 2px solid rgba(197, 231, 255, 0.72);
+  border-radius: 50%;
+  background: rgba(19, 35, 52, 0.9);
+  transform: translate(-50%, -50%);
 }
 
 .steering-wheel__marker {
   position: absolute;
-  top: 3%;
+  top: 4%;
   left: 50%;
-  width: 5px;
-  height: 15%;
-  border-radius: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
   background: #ff5b62;
   transform: translateX(-50%);
 }

@@ -7,6 +7,7 @@ export class CarPhysics {
     accelerate(delta: number): void;
     brake(delta: number): void;
     center_steering(delta: number): void;
+    collide(x: number, y: number, z: number, rotation: number): void;
     get_position(): Float32Array;
     get_rotation(): number;
     get_speed(): number;
@@ -14,6 +15,7 @@ export class CarPhysics {
     get_steering(): number;
     constructor();
     reset(): void;
+    set_pose(x: number, y: number, z: number, rotation: number): void;
     steer_left(delta: number): void;
     steer_right(delta: number): void;
     update(delta: number): void;
@@ -27,6 +29,7 @@ export interface InitOutput {
     readonly carphysics_accelerate: (a: number, b: number) => void;
     readonly carphysics_brake: (a: number, b: number) => void;
     readonly carphysics_center_steering: (a: number, b: number) => void;
+    readonly carphysics_collide: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly carphysics_get_position: (a: number) => [number, number];
     readonly carphysics_get_rotation: (a: number) => number;
     readonly carphysics_get_speed: (a: number) => number;
@@ -34,6 +37,7 @@ export interface InitOutput {
     readonly carphysics_get_steering: (a: number) => number;
     readonly carphysics_new: () => number;
     readonly carphysics_reset: (a: number) => void;
+    readonly carphysics_set_pose: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly carphysics_steer_left: (a: number, b: number) => void;
     readonly carphysics_steer_right: (a: number, b: number) => void;
     readonly carphysics_update: (a: number, b: number) => void;

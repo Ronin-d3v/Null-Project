@@ -30,6 +30,15 @@ export class CarPhysics {
         wasm.carphysics_center_steering(this.__wbg_ptr, delta);
     }
     /**
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} rotation
+     */
+    collide(x, y, z, rotation) {
+        wasm.carphysics_collide(this.__wbg_ptr, x, y, z, rotation);
+    }
+    /**
      * @returns {Float32Array}
      */
     get_position() {
@@ -82,6 +91,15 @@ export class CarPhysics {
     }
     reset() {
         wasm.carphysics_reset(this.__wbg_ptr);
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} rotation
+     */
+    set_pose(x, y, z, rotation) {
+        wasm.carphysics_set_pose(this.__wbg_ptr, x, y, z, rotation);
     }
     /**
      * @param {number} delta

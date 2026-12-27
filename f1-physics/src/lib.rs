@@ -105,6 +105,21 @@ impl CarPhysics {
         self.state.rotation
     }
 
+    #[wasm_bindgen]
+    pub fn set_pose(&mut self, x: f32, y: f32, z: f32, rotation: f32) {
+        self.state.x = x;
+        self.state.y = y;
+        self.state.z = z;
+        self.state.rotation = rotation;
+    }
+
+    #[wasm_bindgen]
+    pub fn collide(&mut self, x: f32, y: f32, z: f32, rotation: f32) {
+        self.set_pose(x, y, z, rotation);
+        self.state.speed *= -0.2;
+        self.state.steering *= 0.5;
+    }
+
     // Reset car state
     pub fn reset(&mut self) {
         self.state = CarState::default();
@@ -221,5 +236,32 @@ mod tests {
         
         assert_eq!(car.get_speed(), 0.0);
         assert_eq!(car.get_steering(), 0.0);
+    }
+
+    #[test]
+    fn test_set_pose() {
+        let mut car = CarPhysics::new();
+        let rotation = -std::f32::consts::FRAC_PI_2;
+        car.set_pose(-16.0, 0.2, 12.0, rotation);
+
+        assert_eq!(car.get_position(), vec![-16.0, 0.2, 12.0]);
+        assert_eq!(car.get_rotation(), rotation);
+    }
+
+    #[test]
+    fn test_collision_restores_pose_and_rebounds() {
+        let mut car = CarPhysics::new();
+        let rotation = -std::f32::consts::FRAC_PI_2;
+        car.set_pose(0.0, 1.0, 0.0, 0.0);
+        car.accelerate(1.0);
+        car.steer_left(0.1);
+
+        car.collide(-16.0, 0.2, 12.0, rotation);
+
+        assert_eq!(car.get_position(), vec![-16.0, 0.2, 12.0]);
+        assert_eq!(car.get_rotation(), rotation);
+        assert!(car.get_speed() < 0.0);
+        assert!(car.get_speed() > -2.1);
+        assert!(car.get_steering() < 0.2);
     }
 }
