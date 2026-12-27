@@ -24,10 +24,10 @@ export class CarPhysics {
         wasm.carphysics_brake(this.__wbg_ptr, delta);
     }
     /**
-     * @param {number} delta
+     * @param {number} _delta
      */
-    center_steering(delta) {
-        wasm.carphysics_center_steering(this.__wbg_ptr, delta);
+    center_steering(_delta) {
+        wasm.carphysics_center_steering(this.__wbg_ptr, _delta);
     }
     /**
      * @param {number} x
@@ -37,6 +37,14 @@ export class CarPhysics {
      */
     collide(x, y, z, rotation) {
         wasm.carphysics_collide(this.__wbg_ptr, x, y, z, rotation);
+    }
+    /**
+     * @param {number} normal_x
+     * @param {number} normal_z
+     * @param {number} penetration
+     */
+    collide_with_normal(normal_x, normal_z, penetration) {
+        wasm.carphysics_collide_with_normal(this.__wbg_ptr, normal_x, normal_z, penetration);
     }
     /**
      * @returns {Float32Array}
@@ -83,6 +91,15 @@ export class CarPhysics {
         const ret = wasm.carphysics_get_steering(this.__wbg_ptr);
         return ret;
     }
+    /**
+     * @returns {Float32Array}
+     */
+    get_velocity() {
+        const ret = wasm.carphysics_get_velocity(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
     constructor() {
         const ret = wasm.carphysics_new();
         this.__wbg_ptr = ret;
@@ -100,6 +117,13 @@ export class CarPhysics {
      */
     set_pose(x, y, z, rotation) {
         wasm.carphysics_set_pose(this.__wbg_ptr, x, y, z, rotation);
+    }
+    /**
+     * @param {number} x
+     * @param {number} z
+     */
+    set_velocity(x, z) {
+        wasm.carphysics_set_velocity(this.__wbg_ptr, x, z);
     }
     /**
      * @param {number} delta
