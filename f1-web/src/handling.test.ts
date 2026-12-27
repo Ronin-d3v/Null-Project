@@ -39,7 +39,23 @@ function upY(pose: VehiclePose): number {
   return 1 - 2 * (q.x * q.x + q.z * q.z)
 }
 
+function averageNormalLoad(vehicle: RapierVehicle): number {
+  const wheels = vehicle.getWheelStates()
+  return wheels.reduce((sum, wheel) => sum + wheel.normalLoad, 0) / wheels.length
+}
+
 describe('vehicle handling regressions', () => {
+  it('increases wheel load with speed-dependent downforce', async () => {
+    const vehicle = await createFlatVehicle()
+    for (let step = 0; step < 60; step += 1) {
+      vehicle.update({ steering: 0, throttle: 0, brake: 0 }, 1 / 60)
+    }
+    const restLoad = averageNormalLoad(vehicle)
+    await accelerate(vehicle, 50)
+    const fastLoad = averageNormalLoad(vehicle)
+    expect(fastLoad).toBeGreaterThan(restLoad * 1.15)
+  })
+
   it('turns predictably in both directions at speed', async () => {
     for (const steering of [-0.5, 0.5]) {
       const vehicle = await createFlatVehicle()
@@ -53,7 +69,9 @@ describe('vehicle handling regressions', () => {
         maxSlip = Math.max(maxSlip, pose.lateralSlip)
         minUpY = Math.min(minUpY, upY(pose))
       }
-      const yawDelta = normalizeAngle(vehicle.getPose().rotation - start.rotation)
+      const endPose = vehicle.getPose()
+      const yawDelta = normalizeAngle(endPose.rotation - start.rotation)
+      expect(endPose.speed).toBeGreaterThan(40)
       expect(Math.sign(yawDelta)).toBe(Math.sign(steering))
       expect(Math.abs(yawDelta)).toBeGreaterThan(0.7)
       expect(maxSlip).toBeLessThan(0.2)
@@ -82,6 +100,16 @@ describe('vehicle handling regressions', () => {
     expect(maxY - initialY).toBeLessThan(0.08)
     expect(minUpY).toBeGreaterThan(0.95)
     expect(rearContactSteps).toBeGreaterThan(brakingSteps * 0.9)
+  })
+
+  it('holds the car during a pit stop without engaging reverse', async () => {
+    const vehicle = await createFlatVehicle()
+    vehicle.setExternalHold(true)
+    for (let step = 0; step < 120; step += 1) {
+      vehicle.update({ steering: 0, throttle: 1, brake: 1 }, 1 / 60)
+    }
+    expect(vehicle.getPose().speed).toBeGreaterThan(-0.2)
+    vehicle.setExternalHold(false)
   })
 
   it('engages reverse after a stopped brake hold and cancels it on throttle', async () => {

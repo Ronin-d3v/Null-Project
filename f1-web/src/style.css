@@ -242,8 +242,8 @@ canvas#game-canvas {
   position: absolute;
   bottom: var(--edge-bottom);
   left: var(--edge-left);
-  width: clamp(112px, 30vh, 154px);
-  aspect-ratio: 1.35;
+  width: clamp(116px, 30vh, 154px);
+  aspect-ratio: 0.9;
   border: 2px solid #5b626c;
   border-radius: 14px;
   background: #17191d;
@@ -608,7 +608,8 @@ canvas#game-canvas {
   }
 
   .steering-wheel {
-    width: clamp(100px, 29vh, 128px);
+    width: clamp(104px, 27vh, 128px);
+    aspect-ratio: 0.95;
   }
 
   .telemetry {

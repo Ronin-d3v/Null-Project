@@ -87,6 +87,24 @@ describe('car visual adapter', () => {
     expect(forward.x).toBeLessThan(0)
   })
 
+  it('adds a pilot with steering-linked arms and camera visibility', () => {
+    const visual = createCarVisual(makeCar())
+    const arms = visual.driver.root.children.filter(
+      (child): child is THREE.Mesh =>
+        child instanceof THREE.Mesh && child.geometry instanceof THREE.CylinderGeometry
+    )
+    expect(arms).toHaveLength(2)
+    const initialPositions = arms.map((arm) => arm.position.clone())
+    visual.update(1, 0, 0)
+    arms.forEach((arm, index) => {
+      expect(arm.position.distanceTo(initialPositions[index])).toBeGreaterThan(0)
+    })
+    visual.setDriverVisible(false)
+    expect(visual.driver.root.visible).toBe(false)
+    visual.setDriverVisible(true)
+    expect(visual.driver.root.visible).toBe(true)
+  })
+
   it('uses physical wheel-node steering, rotation and suspension travel', () => {
     const visual = createCarVisual(makeCar())
     const front = visual.wheels.find((wheel) => wheel.id === 'FL')
