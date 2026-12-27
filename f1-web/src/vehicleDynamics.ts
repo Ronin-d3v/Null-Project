@@ -10,6 +10,11 @@ const MAX_ENGINE_POWER = 650_000
 const MAX_TRACTION_FORCE = 10_000
 const MIN_POWER_SPEED = 12
 const SPEED_TAPER_DISTANCE = 15
+const MAX_REVERSE_SPEED = 12
+const REVERSE_ENGINE_POWER = 140_000
+const REVERSE_TRACTION_FORCE = 3_500
+const MIN_REVERSE_POWER_SPEED = 4
+const REVERSE_SPEED_TAPER_DISTANCE = 4
 
 export type WheelId = 'FL' | 'FR' | 'RL' | 'RR'
 
@@ -102,6 +107,24 @@ export function getDrivetrainForce(forwardSpeed: number, throttle: number): numb
     1
   )
   return pedal * tractionLimitedForce * speedTaper
+}
+
+export function getReverseDriveForce(forwardSpeed: number, brake: number): number {
+  const pedal = clamp(brake, 0, 1)
+  if (pedal === 0) return 0
+  const reverseSpeed = Math.max(0, -forwardSpeed)
+  const powerLimitedForce = REVERSE_ENGINE_POWER / Math.max(
+    reverseSpeed,
+    MIN_REVERSE_POWER_SPEED
+  )
+  const tractionLimitedForce = Math.min(REVERSE_TRACTION_FORCE, powerLimitedForce)
+  const speedTaper = clamp(
+    (MAX_REVERSE_SPEED - reverseSpeed) / REVERSE_SPEED_TAPER_DISTANCE,
+    0,
+    1
+  )
+  if (speedTaper === 0) return 0
+  return -pedal * tractionLimitedForce * speedTaper
 }
 
 export function getLimitedSlipDriveForces(
