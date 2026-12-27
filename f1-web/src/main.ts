@@ -297,7 +297,7 @@ function updateCarModel(delta: number): void {
     pose.quaternion.w
   )
   carVisual.root.visible = true
-  carVisual.update(steeringInput, pose.speed, delta)
+  carVisual.update(steeringInput, pose.speed, delta, vehicle.getWheelStates())
   directionalLight.position.set(
     pose.position[0] + 300,
     pose.position[1] + 500,

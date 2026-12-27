@@ -50,7 +50,7 @@ describe('car visual adapter', () => {
     expect(disc?.parent).toBe(front?.yaw)
 
     visual.update(1, 10, 0.1)
-    expect(front?.yaw.rotation.y).toBeCloseTo(-0.45 / (1 + 10 * 0.015))
+    expect(front?.yaw.rotation.y).toBeCloseTo(0.45 / (1 + 10 * 0.015))
     expect(front?.roll.rotation.x).not.toBe(0)
     const pivot = visual.root.getObjectByName('steering-wheel-pivot')
     expect(pivot?.rotation.z).toBeCloseTo(-Math.PI)
@@ -69,5 +69,36 @@ describe('car visual adapter', () => {
       expect(wheel.roll.rotation.x).toBe(rollingAngles[index])
     }
     expect(visual.root.getObjectByName('steering-wheel-pivot')?.rotation.z).toBe(0)
+  })
+
+  it('turns the visual front wheels in the physical steering direction', () => {
+    const visual = createCarVisual(makeCar())
+    const front = visual.wheels.find((wheel) => wheel.id === 'FL')
+    visual.update(1, 0, 0)
+    visual.root.updateMatrixWorld(true)
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(
+      front?.yaw.getWorldQuaternion(new THREE.Quaternion()) ?? new THREE.Quaternion()
+    )
+    expect(forward.x).toBeLessThan(0)
+  })
+
+  it('uses physical wheel-node steering, rotation and suspension travel', () => {
+    const visual = createCarVisual(makeCar())
+    const front = visual.wheels.find((wheel) => wheel.id === 'FL')
+    visual.update(0, 0, 0, [
+      {
+        id: 'FL',
+        steering: 0.2,
+        rotation: 2,
+        suspensionOffset: 0.05,
+        contact: true,
+        normalLoad: 1800,
+        longitudinalForce: 500,
+        lateralForce: -300,
+      },
+    ])
+    expect(front?.yaw.rotation.y).toBeCloseTo(0.2)
+    expect(front?.roll.rotation.x).toBeCloseTo(-2)
+    expect(front?.yaw.position.y).toBeCloseTo((front?.baseY ?? 0) + 0.05)
   })
 })

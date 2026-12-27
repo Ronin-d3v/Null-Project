@@ -219,3 +219,55 @@ it('collides with a solid environment proxy', async () => {
   expect(pose.position[0]).toBeLessThan(6)
   expect(pose.position.every(Number.isFinite)).toBe(true)
 })
+
+it('provides a power-limited launch and four synchronized wheel nodes', async () => {
+  const path = new TrackPath({
+    name: 'Launch and wheel-node test circuit',
+    width: 20,
+    length: 100,
+    points: [
+      [0, 0],
+      [100, 0],
+      [100, 100],
+      [0, 100],
+      [0, 0],
+    ],
+  })
+  const scene = new THREE.Group()
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(10000, 10000),
+    new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+  )
+  road.name = 'road/asphalt'
+  road.rotation.x = -Math.PI / 2
+  scene.add(road)
+
+  const vehicle = await RapierVehicle.createFromScene(path, scene)
+  vehicle.reset(path.getStartPose())
+  let launchSteps = 0
+  while (launchSteps < 360 && vehicle.getPose().speed < 100 / 3.6) {
+    vehicle.update({ steering: 0, throttle: 1, brake: 0 }, 1 / 60)
+    launchSteps += 1
+  }
+  const launchSeconds = launchSteps / 60
+  expect(launchSeconds).toBeGreaterThan(1.8)
+  expect(launchSeconds).toBeLessThan(4)
+
+  for (let index = 0; index < 30; index += 1) {
+    vehicle.update({ steering: 0.2, throttle: 0.4, brake: 0 }, 1 / 60)
+  }
+  const nodes = vehicle.getWheelStates()
+  expect(nodes.map((node) => node.id)).toEqual(['FL', 'FR', 'RL', 'RR'])
+  expect(nodes[0].steering).toBeGreaterThan(0)
+  expect(nodes[1].steering).toBeGreaterThan(0)
+  expect(nodes[2].steering).toBe(0)
+  expect(nodes[3].steering).toBe(0)
+  expect(nodes.some((node) => node.contact)).toBe(true)
+  for (const node of nodes) {
+    expect(Number.isFinite(node.rotation)).toBe(true)
+    expect(Number.isFinite(node.suspensionOffset)).toBe(true)
+    expect(Number.isFinite(node.normalLoad)).toBe(true)
+    expect(Number.isFinite(node.longitudinalForce)).toBe(true)
+    expect(Number.isFinite(node.lateralForce)).toBe(true)
+  }
+})

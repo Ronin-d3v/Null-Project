@@ -1,23 +1,34 @@
 import * as THREE from 'three'
 import type { Vec3 } from './camera'
+import {
+  WHEEL_RADIUS,
+  getRoadSteeringAngle,
+} from './vehicleDynamics'
+import type { WheelId, WheelNodeState } from './vehicleDynamics'
 
 export interface CarWheelVisual {
-  id: 'FL' | 'FR' | 'RL' | 'RR'
+  id: WheelId
   front: boolean
   yaw: THREE.Group
   roll: THREE.Group
+  baseY: number
 }
 
 export interface CarVisual {
   root: THREE.Group
   wheels: readonly CarWheelVisual[]
-  update(steering: number, speed: number, delta: number): void
+  update(
+    steering: number,
+    speed: number,
+    delta: number,
+    wheelNodes?: readonly WheelNodeState[]
+  ): void
   getRearWheelPositions(): Vec3[]
   getCockpitPosition(): Vec3
 }
 
 interface WheelDefinition {
-  id: 'FL' | 'FR' | 'RL' | 'RR'
+  id: WheelId
   prefix: string
   legacyName: string
   front: boolean
@@ -86,7 +97,7 @@ function createWheel(
       roll.attach(mesh)
     }
   }
-  return { id: definition.id, front: definition.front, yaw, roll }
+  return { id: definition.id, front: definition.front, yaw, roll, baseY: center.y }
 }
 
 function createSteeringPivot(root: THREE.Group, model: THREE.Object3D): {
@@ -169,14 +180,24 @@ export function createCarVisual(source: THREE.Object3D): CarVisual {
   return {
     root,
     wheels,
-    update(steeringInput: number, speed: number, delta: number): void {
+    update(
+      steeringInput: number,
+      speed: number,
+      delta: number,
+      wheelNodes: readonly WheelNodeState[] = []
+    ): void {
       const steeringAngle = THREE.MathUtils.clamp(steeringInput, -1, 1)
-      const roadSteeringAngle = (steeringAngle * 0.45) / (1 + Math.abs(speed) * 0.015)
-      spin -= (speed / 0.36) * Math.max(0, delta)
+      const roadSteeringAngle = getRoadSteeringAngle(steeringAngle, speed)
+      const nodes = new Map(wheelNodes.map((node) => [node.id, node]))
+      spin -= (speed / WHEEL_RADIUS) * Math.max(0, delta)
       for (const wheel of wheels) {
-        const yawAngle = wheel.front ? -roadSteeringAngle : 0
+        const node = nodes.get(wheel.id)
+        const yawAngle = wheel.front ? node?.steering ?? roadSteeringAngle : 0
         wheel.yaw.rotation.y = yawAngle === 0 ? 0 : yawAngle
-        wheel.roll.rotation.x = spin % (Math.PI * 2)
+        wheel.yaw.position.y = wheel.baseY + (node?.suspensionOffset ?? 0)
+        wheel.roll.rotation.x = node
+          ? -node.rotation
+          : spin % (Math.PI * 2)
       }
       if (steering.pivot) {
         const steeringAngleZ = -steeringAngle * Math.PI
