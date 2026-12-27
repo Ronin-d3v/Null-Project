@@ -44,6 +44,11 @@ export function combineSteering(keyboard: number, touch: number): number {
   return clamp(keyboard + touch, -1, 1)
 }
 
+export function keyboardInputKey(event: Pick<KeyboardEvent, 'key' | 'code'>): string {
+  if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3).toLowerCase()
+  return event.key.toLowerCase()
+}
+
 export function steeringWheelAngle(steering: number): number {
   const angle = -clamp(steering, -1, 1) * 180
   return angle === 0 ? 0 : angle

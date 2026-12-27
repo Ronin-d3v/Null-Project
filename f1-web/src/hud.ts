@@ -8,10 +8,14 @@ function requiredElement<T extends HTMLElement>(root: ParentNode, selector: stri
 }
 
 export function formatLapTime(seconds: number): string {
-  const safeSeconds = Math.max(0, seconds)
-  const minutes = Math.floor(safeSeconds / 60)
-  const remaining = safeSeconds - minutes * 60
-  return `${String(minutes).padStart(2, '0')}:${remaining.toFixed(3).padStart(6, '0')}`
+  const totalMilliseconds = Number.isFinite(seconds)
+    ? Math.max(0, Math.round(seconds * 1000))
+    : 0
+  const minutes = Math.floor(totalMilliseconds / 60000)
+  const remaining = totalMilliseconds - minutes * 60000
+  const wholeSeconds = Math.floor(remaining / 1000)
+  const milliseconds = remaining % 1000
+  return `${String(minutes).padStart(2, '0')}:${String(wholeSeconds).padStart(2, '0')}.${String(milliseconds).padStart(3, '0')}`
 }
 
 export class Hud {
@@ -27,6 +31,7 @@ export class Hud {
   private readonly lapTimeValue: HTMLElement
   private readonly bestLapValue: HTMLElement
   private readonly shiftLights: HTMLElement[]
+  private readonly wheelShiftLights: HTMLElement[]
   private lastSpeed = -1
   private lastRpm = -1
   private lastGear = ''
@@ -46,6 +51,15 @@ export class Hud {
     this.lapTimeValue = requiredElement(root, '#lap-time-value')
     this.bestLapValue = requiredElement(root, '#best-lap-value')
     this.shiftLights = Array.from(root.querySelectorAll<HTMLElement>('.shift-light'))
+    this.wheelShiftLights = Array.from(
+      root.querySelectorAll<HTMLElement>('.steering-wheel__shift-lights span')
+    )
+  }
+
+  private updateShiftLights(lights: readonly HTMLElement[], ratio: number): void {
+    lights.forEach((light, index) => {
+      light.classList.toggle('is-on', ratio >= (index + 1) / lights.length)
+    })
   }
 
   update(
@@ -69,9 +83,8 @@ export class Hud {
     if (telemetry.rpm !== this.lastRpm) {
       this.rpmValue.textContent = String(telemetry.rpm)
       this.tachFill.style.transform = `scaleX(${telemetry.rpmRatio})`
-      this.shiftLights.forEach((light, index) => {
-        light.classList.toggle('is-on', telemetry.rpmRatio >= (index + 1) / this.shiftLights.length)
-      })
+      this.updateShiftLights(this.shiftLights, telemetry.rpmRatio)
+      this.updateShiftLights(this.wheelShiftLights, telemetry.rpmRatio)
       this.lastRpm = telemetry.rpm
     }
     if (gear !== this.lastGear) {

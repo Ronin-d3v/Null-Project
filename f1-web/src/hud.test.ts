@@ -6,6 +6,7 @@ describe('HUD values', () => {
   it('formats lap and best-lap times', () => {
     expect(formatLapTime(0)).toBe('00:00.000')
     expect(formatLapTime(65.432)).toBe('01:05.432')
+    expect(formatLapTime(59.9996)).toBe('01:00.000')
   })
 
   it('derives gear from signed vehicle speed', () => {

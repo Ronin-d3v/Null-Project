@@ -22,6 +22,30 @@ body {
   overflow: hidden;
 }
 
+#loading-status {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  color: #f4f7fb;
+  background: rgba(5, 12, 22, 0.92);
+  text-align: center;
+}
+
+#loading-status[hidden],
+#orientation-notice[hidden] {
+  display: none;
+}
+
+#loading-retry {
+  width: min(280px, 100%);
+}
+
 button,
 input {
   font: inherit;
@@ -231,6 +255,10 @@ canvas#game-canvas {
   width: 4px;
   height: 4px;
   border-radius: 50%;
+  background: #263b32;
+}
+
+.steering-wheel__shift-lights span.is-on {
   background: #55ff9a;
   box-shadow: 0 0 4px rgba(85, 255, 154, 0.6);
 }
@@ -434,10 +462,6 @@ canvas#game-canvas {
 @media (orientation: portrait) and (max-width: 900px) {
   #orientation-notice {
     display: flex;
-  }
-
-  #mobile-controls {
-    display: none;
   }
 }
 

@@ -46,15 +46,15 @@ function writeSensitivity(value: number): void {
 }
 
 async function requestLandscape(): Promise<void> {
-  try {
-    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+    try {
       await document.documentElement.requestFullscreen()
-    }
-    if (screen.orientation?.lock) {
+    } catch {}
+  }
+  if (screen.orientation?.lock) {
+    try {
       await screen.orientation.lock('landscape')
-    }
-  } catch {
-    return
+    } catch {}
   }
 }
 
@@ -284,6 +284,12 @@ export class MobileControls {
   private bindLandscapeButtons(root: ParentNode): void {
     root.querySelectorAll<HTMLButtonElement>('[data-landscape]').forEach((button) => {
       button.addEventListener('click', () => void requestLandscape())
+    })
+    const orientationNotice = root.querySelector<HTMLElement>('#orientation-notice')
+    root.querySelectorAll<HTMLButtonElement>('[data-dismiss-orientation]').forEach((button) => {
+      button.addEventListener('click', () => {
+        if (orientationNotice) orientationNotice.hidden = true
+      })
     })
   }
 }

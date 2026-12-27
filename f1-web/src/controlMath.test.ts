@@ -5,6 +5,7 @@ import {
   MIN_SENSITIVITY,
   STEERING_DRAG_RANGE,
   combineSteering,
+  keyboardInputKey,
   normalizeAngle,
   normalizeSensitivity,
   steeringFromDrag,
@@ -50,5 +51,11 @@ describe('mobile steering math', () => {
     expect(steeringWheelAngle(1)).toBe(-180)
     expect(steeringWheelAngle(-1)).toBe(180)
     expect(steeringWheelAngle(0)).toBe(0)
+  })
+
+  it('uses physical key codes independently of keyboard layout', () => {
+    expect(keyboardInputKey({ key: 'ц', code: 'KeyW' })).toBe('w')
+    expect(keyboardInputKey({ key: 'с', code: 'KeyC' })).toBe('c')
+    expect(keyboardInputKey({ key: 'ArrowLeft', code: 'ArrowLeft' })).toBe('arrowleft')
   })
 })

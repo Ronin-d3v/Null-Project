@@ -7,7 +7,8 @@ import { createCarVisual } from './carVisual'
 import type { CarVisual } from './carVisual'
 import { getCameraPose, getCockpitCameraPose } from './camera'
 import type { CameraMode, Vec3 } from './camera'
-import { combineSteering } from './controlMath'
+import { combineSteering, keyboardInputKey } from './controlMath'
+import { RaceTracker } from './raceTracker'
 import { Hud } from './hud'
 import { MobileControls } from './mobileControls'
 import { RapierVehicle } from './rapierVehicle'
@@ -71,7 +72,7 @@ let raceTime = 0
 let lap = 1
 let lapStartTime = 0
 let bestLap: number | null = null
-let previousProgress = 0
+let raceTracker: RaceTracker | null = null
 let smokeAccumulator = 0
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -101,6 +102,7 @@ async function loadCar(): Promise<void> {
     updateCarModel(0)
   } catch (error) {
     console.error('Error loading Formula Racer:', error)
+    throw error
   }
 }
 
@@ -122,11 +124,21 @@ function placeStartLights(): void {
   scene.add(startLights)
 }
 
+async function loadHdr(): Promise<void> {
+  try {
+    const hdr = await new HDRLoader().loadAsync('/models/zwartkops_start_afternoon_1k.hdr')
+    hdr.mapping = THREE.EquirectangularReflectionMapping
+    scene.environment = hdr
+    scene.background = hdr
+  } catch (error) {
+    console.warn('Error loading HDR, using fallback lighting:', error)
+  }
+}
+
 async function loadTrack(): Promise<void> {
-  const [response, gltf, hdr] = await Promise.all([
+  const [response, gltf] = await Promise.all([
     fetch('/data/raceline-silverstone.json'),
     loader.loadAsync('/models/silverstone-raceline.glb'),
-    new HDRLoader().loadAsync('/models/zwartkops_start_afternoon_1k.hdr'),
   ])
   if (!response.ok) throw new Error(`Track request failed: ${response.status}`)
   const data = (await response.json()) as RacelineCircuitData
@@ -141,10 +153,6 @@ async function loadTrack(): Promise<void> {
   })
   scene.add(trackScene)
 
-  hdr.mapping = THREE.EquirectangularReflectionMapping
-  scene.environment = hdr
-  scene.background = hdr
-
   vehicle = await RapierVehicle.createFromScene(trackPath, trackScene)
   setInitialPose()
   placeStartLights()
@@ -156,6 +164,22 @@ const hud = new Hud(document)
 const cameraToggleElement = document.querySelector<HTMLButtonElement>('#camera-toggle')
 if (!cameraToggleElement) throw new Error('Missing element: #camera-toggle')
 const cameraToggle: HTMLButtonElement = cameraToggleElement
+const loadingStatusElement = document.querySelector<HTMLDivElement>('#loading-status')
+const loadingMessageElement = document.querySelector<HTMLSpanElement>('#loading-message')
+const loadingRetryElement = document.querySelector<HTMLButtonElement>('#loading-retry')
+if (!loadingStatusElement || !loadingMessageElement || !loadingRetryElement) {
+  throw new Error('Missing loading status elements')
+}
+const loadingStatus: HTMLDivElement = loadingStatusElement
+const loadingMessage: HTMLSpanElement = loadingMessageElement
+const loadingRetry: HTMLButtonElement = loadingRetryElement
+loadingRetry.addEventListener('click', () => window.location.reload())
+
+function setLoading(message: string | null, canRetry = false): void {
+  loadingStatus.hidden = message === null
+  if (message !== null) loadingMessage.textContent = message
+  loadingRetry.hidden = !canRetry
+}
 
 function isFormField(target: EventTarget | null): boolean {
   return (
@@ -183,18 +207,24 @@ cameraToggle.addEventListener('click', () => {
   setCameraMode(cameraMode === 'onboard' ? 'chase' : 'onboard')
 })
 
+document.querySelector<HTMLButtonElement>('#reset-vehicle')?.addEventListener('click', resetDrive)
+
 window.addEventListener('keydown', (event) => {
   if (isFormField(event.target)) return
-  if (event.key.toLowerCase() === 'c' && !event.repeat) {
+  const key = keyboardInputKey(event)
+  if (key === 'c' && !event.repeat) {
     setCameraMode(cameraMode === 'onboard' ? 'chase' : 'onboard')
     return
   }
-  keys[event.key.toLowerCase()] = true
+  if (key === 'r' && !event.repeat) {
+    resetDrive()
+    return
+  }
+  keys[key] = true
 })
 
 window.addEventListener('keyup', (event) => {
-  if (isFormField(event.target)) return
-  keys[event.key.toLowerCase()] = false
+  keys[keyboardInputKey(event)] = false
 })
 
 window.addEventListener('blur', () => {
@@ -208,9 +238,15 @@ timer.connect(document)
 function setInitialPose(): void {
   if (!vehicle || !trackPath) return
   vehicle.reset(trackPath.getStartPose())
+  raceTracker = new RaceTracker(trackPath.getTotalLength())
+  raceTracker.reset(trackPath.project(vehicle.getPose().position).progress)
   steeringInput = 0
-  previousProgress = 0
   smokeAccumulator = 0
+}
+
+function resetDrive(): void {
+  setInitialPose()
+  lapStartTime = raceTime
 }
 
 function keyboardSteering(): number {
@@ -239,6 +275,10 @@ function updateVehiclePhysics(delta: number): void {
   if (pose.position[1] < FALL_RESET_HEIGHT) {
     vehicle.reset(previousPose)
     steeringInput = 0
+    if (trackPath && raceTracker) {
+      raceTracker.reset(trackPath.project(previousPose.position).progress)
+      lapStartTime = raceTime
+    }
   }
 }
 
@@ -312,18 +352,16 @@ function updateSmoke(delta: number): void {
 }
 
 function updateRace(position: Vec3): number {
-  if (trackPath) {
+  if (trackPath && raceTracker) {
     const projection = trackPath.project(position)
-    const totalLength = trackPath.getTotalLength()
-    if (previousProgress > totalLength * 0.75 && projection.progress < totalLength * 0.25) {
+    if (raceTracker.update(projection.progress)) {
       const completedLap = raceTime - lapStartTime
       if (completedLap > 10) {
         bestLap = bestLap === null ? completedLap : Math.min(bestLap, completedLap)
         lap += 1
-        lapStartTime = raceTime
       }
+      lapStartTime = raceTime
     }
-    previousProgress = projection.progress
   }
   return raceTime - lapStartTime
 }
@@ -331,8 +369,9 @@ function updateRace(position: Vec3): number {
 function animate(timestamp: number): void {
   requestAnimationFrame(animate)
   timer.update(timestamp)
-  const delta = Math.min(timer.getDelta(), 0.05)
-  raceTime += delta
+  const frameDelta = Math.max(0, timer.getDelta())
+  const delta = Math.min(frameDelta, 0.05)
+  raceTime += frameDelta
   mobileControls.update(delta)
 
   if (vehicle) {
@@ -361,14 +400,20 @@ window.addEventListener('resize', () => {
 })
 
 async function start(): Promise<void> {
+  setLoading('Загрузка трассы и болида…')
   configureCamera()
+  void loadHdr()
   await Promise.all([loadTrack(), loadCar()])
   setInitialPose()
   updateCarModel(0)
   updateCamera()
   await renderer.compileAsync(scene, camera)
   timer.reset()
+  setLoading(null)
   requestAnimationFrame(animate)
 }
 
-start().catch((error) => console.error('Failed to start F1 game:', error))
+start().catch((error) => {
+  console.error('Failed to start F1 game:', error)
+  setLoading('Не удалось загрузить игру. Проверьте соединение и обновите страницу.', true)
+})
