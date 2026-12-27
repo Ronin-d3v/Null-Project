@@ -10,6 +10,7 @@ import type { Vec3 } from './camera'
 import { PIT_LANE_SIDE, getPitLaneLayout } from './pitLane'
 import {
   getRacelineCollisionMeshes,
+  getRacelineSolidCollisionMeshes,
   normalizeRacelineMeshName,
 } from './racelineScene'
 import { TRACK_WALL_OFFSET } from './track'
@@ -19,6 +20,7 @@ const FIXED_STEP = 1 / 60
 const CHASSIS_MASS = 800
 const ENGINE_FORCE = 14000
 const BRAKE_IMPULSE = 200
+const MAX_FORWARD_SPEED = 100
 
 export interface VehicleInput {
   steering: number
@@ -207,6 +209,8 @@ export class RapierVehicle {
     this.body.setRotation(quaternionFromYaw(pose.rotation), true)
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+    this.body.resetForces(false)
+    this.body.resetTorques(false)
     this.accumulator = 0
   }
 
@@ -231,6 +235,17 @@ export class RapierVehicle {
       colliderCount += 1
     }
     if (colliderCount === 0) throw new Error('Raceline collision meshes are empty')
+
+    for (const mesh of getRacelineSolidCollisionMeshes(scene)) {
+      const data = getTrimeshData(mesh)
+      if (!data) continue
+      this.world.createCollider(
+        RAPIER.ColliderDesc.trimesh(data.vertices, data.indices)
+          .setFriction(0.65)
+          .setRestitution(0.1),
+        staticBody
+      )
+    }
   }
 
   private addEnvironment(trackPath: TrackPath, road: THREE.Mesh): void {
@@ -316,21 +331,33 @@ export class RapierVehicle {
   }
 
   private step(input: VehicleInput): void {
-    const speed = Math.abs(this.getForwardSpeed())
+    const forwardSpeed = this.getForwardSpeed()
+    const speed = Math.abs(forwardSpeed)
     const steeringAngle = (input.steering * 0.45) / (1 + speed * 0.015)
+    const throttle = input.brake > 0 ? 0 : input.throttle
+    const speedFactor = Math.max(0, Math.min(1, 1 - forwardSpeed / MAX_FORWARD_SPEED))
+    const engineForce = throttle * ENGINE_FORCE * speedFactor
     for (const index of [0, 1]) this.controller.setWheelSteering(index, steeringAngle)
     for (const index of [2, 3]) {
-      this.controller.setWheelEngineForce(index, input.throttle * ENGINE_FORCE)
+      this.controller.setWheelEngineForce(index, engineForce)
     }
     for (let index = 0; index < 4; index += 1) {
       this.controller.setWheelBrake(index, input.brake * BRAKE_IMPULSE)
     }
 
     const velocity = this.body.linvel()
-    this.body.addForce(
-      getAerodynamicForces([velocity.x, velocity.y, velocity.z], input.steering),
-      true
+    const aerodynamicForce = getAerodynamicForces(
+      [velocity.x, velocity.y, velocity.z],
+      input.steering
     )
+    this.body.resetForces(false)
+    if (
+      aerodynamicForce.x !== 0 ||
+      aerodynamicForce.y !== 0 ||
+      aerodynamicForce.z !== 0
+    ) {
+      this.body.addForce(aerodynamicForce, true)
+    }
     this.controller.updateVehicle(FIXED_STEP)
     this.world.step()
   }

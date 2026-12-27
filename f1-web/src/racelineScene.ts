@@ -25,6 +25,19 @@ const BARRIER_PREFIXES = [
   'tyrebarriers',
 ]
 
+const SOLID_PREFIXES = [
+  'pitlaneseparator',
+  'standmap',
+  'hero01',
+  'urbanmaptile',
+  'scenerydetailequipment',
+  'scenerydetailfence',
+  'scenerydetailfoundations',
+  'scenerydetailtires',
+  'brakeboards',
+  'scenerywood',
+].map(normalizeRacelineMeshName)
+
 export function normalizeRacelineMeshName(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '')
 }
@@ -38,6 +51,11 @@ export function isRacelineCollisionMesh(name: string): boolean {
   return BARRIER_PREFIXES.some((prefix) => normalized.startsWith(prefix))
 }
 
+export function isRacelineSolidMesh(name: string): boolean {
+  const normalized = normalizeRacelineMeshName(name)
+  return SOLID_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+}
+
 export function getRacelineCollisionMeshes(root: THREE.Object3D): THREE.Mesh[] {
   const meshes: THREE.Mesh[] = []
   root.traverse((object) => {
@@ -45,6 +63,20 @@ export function getRacelineCollisionMeshes(root: THREE.Object3D): THREE.Mesh[] {
     if (
       isRacelineCollisionMesh(object.name) ||
       isRacelineCollisionMesh(object.geometry.name)
+    ) {
+      meshes.push(object)
+    }
+  })
+  return meshes
+}
+
+export function getRacelineSolidCollisionMeshes(root: THREE.Object3D): THREE.Mesh[] {
+  const meshes: THREE.Mesh[] = []
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return
+    if (
+      isRacelineSolidMesh(object.name) ||
+      isRacelineSolidMesh(object.geometry.name)
     ) {
       meshes.push(object)
     }

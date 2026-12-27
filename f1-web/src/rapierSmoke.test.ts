@@ -141,3 +141,81 @@ it('collides with a Raceline barrier instead of passing through it', async () =>
   expect(pose.position[0]).toBeLessThan(6)
   expect(pose.position.every(Number.isFinite)).toBe(true)
 })
+
+it('keeps the vehicle controllable during a long acceleration and after reset', async () => {
+  const path = new TrackPath({
+    name: 'Acceleration test circuit',
+    width: 20,
+    length: 100,
+    points: [
+      [0, 0],
+      [100, 0],
+      [100, 100],
+      [0, 100],
+      [0, 0],
+    ],
+  })
+  const scene = new THREE.Group()
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(10000, 10000),
+    new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+  )
+  road.name = 'road/asphalt'
+  road.rotation.x = -Math.PI / 2
+  scene.add(road)
+
+  const vehicle = await RapierVehicle.createFromScene(path, scene)
+  vehicle.reset(path.getStartPose())
+  for (let index = 0; index < 300; index += 1) {
+    vehicle.update({ steering: 0, throttle: 1, brake: 0 }, 1 / 60)
+  }
+  const pose = vehicle.getPose()
+  expect(pose.speed).toBeGreaterThan(50)
+  expect(pose.speed).toBeLessThan(100)
+  expect(pose.position.every(Number.isFinite)).toBe(true)
+
+  vehicle.reset(path.getStartPose())
+  for (let index = 0; index < 60; index += 1) {
+    vehicle.update({ steering: 0, throttle: 1, brake: 0 }, 1 / 60)
+  }
+  expect(vehicle.getPose().speed).toBeGreaterThan(1)
+})
+
+it('collides with a solid environment proxy', async () => {
+  const path = new TrackPath({
+    name: 'Solid environment test circuit',
+    width: 20,
+    length: 80,
+    points: [
+      [0, 0],
+      [20, 0],
+      [20, 20],
+      [0, 20],
+      [0, 0],
+    ],
+  })
+  const scene = new THREE.Group()
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(200, 200),
+    new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+  )
+  road.name = 'road/asphalt'
+  road.rotation.x = -Math.PI / 2
+  const solid = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 4, 30),
+    new THREE.MeshBasicMaterial()
+  )
+  solid.name = 'stand-map-01/roof'
+  solid.position.set(5, 2, 0)
+  scene.add(road, solid)
+
+  const vehicle = await RapierVehicle.createFromScene(path, scene)
+  vehicle.reset(path.getStartPose())
+  for (let index = 0; index < 120; index += 1) {
+    vehicle.update({ steering: 0, throttle: 1, brake: 0 }, 1 / 60)
+  }
+  const pose = vehicle.getPose()
+  expect(pose.position[0]).toBeGreaterThan(1)
+  expect(pose.position[0]).toBeLessThan(6)
+  expect(pose.position.every(Number.isFinite)).toBe(true)
+})

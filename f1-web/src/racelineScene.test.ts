@@ -2,7 +2,9 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import {
   getRacelineCollisionMeshes,
+  getRacelineSolidCollisionMeshes,
   isRacelineCollisionMesh,
+  isRacelineSolidMesh,
   normalizeRacelineMeshName,
 } from './racelineScene'
 
@@ -33,5 +35,19 @@ describe('Raceline collision mesh selection', () => {
 
     expect(getRacelineCollisionMeshes(root)).toEqual([road, terrain, barrier])
     expect(isRacelineCollisionMesh('scenery/leaves')).toBe(false)
+  })
+
+  it('selects solid environment proxies without selecting foliage or water', () => {
+    const root = new THREE.Group()
+    const separator = meshNamed('pitlane/separator')
+    const stand = meshNamed('stand-map-01/roof')
+    const foliage = meshNamed('scenery/leaves')
+    const water = meshNamed('water-1/water')
+    root.add(separator, stand, foliage, water)
+
+    expect(getRacelineSolidCollisionMeshes(root)).toEqual([separator, stand])
+    expect(isRacelineSolidMesh('hero-01-architecture/structure')).toBe(true)
+    expect(isRacelineSolidMesh('scenery/leaves')).toBe(false)
+    expect(isRacelineSolidMesh('water-1/water')).toBe(false)
   })
 })
