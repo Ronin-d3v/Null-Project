@@ -1,0 +1,305 @@
+import RAPIER from '@dimforge/rapier3d-compat'
+import type {
+  DynamicRayCastVehicleController,
+  RigidBody,
+  World,
+} from '@dimforge/rapier3d-compat'
+import * as THREE from 'three'
+import { getAerodynamicForces } from './aero'
+import type { Vec3 } from './camera'
+import { PIT_LANE_SIDE, getPitLaneLayout } from './pitLane'
+import { TRACK_WALL_OFFSET } from './track'
+import type { TrackFrame, TrackPath } from './track'
+
+const FIXED_STEP = 1 / 60
+const CHASSIS_MASS = 800
+const ENGINE_FORCE = 14000
+const BRAKE_IMPULSE = 200
+
+export interface VehicleInput {
+  steering: number
+  throttle: number
+  brake: number
+}
+
+export interface VehiclePose {
+  position: Vec3
+  rotation: number
+  speed: number
+  velocity: Vec3
+  lateralSlip: number
+}
+
+export interface TrimeshData {
+  vertices: Float32Array
+  indices: Uint32Array
+}
+
+export function getTrimeshData(object: THREE.Object3D): TrimeshData | null {
+  object.updateWorldMatrix(true, true)
+  const vertices: number[] = []
+  const indices: number[] = []
+  const vertex = new THREE.Vector3()
+  object.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return
+    const geometry = child.geometry
+    const position = geometry.getAttribute('position')
+    if (!position || position.count === 0) return
+    const offset = vertices.length / 3
+    for (let index = 0; index < position.count; index += 1) {
+      vertex.fromBufferAttribute(position, index).applyMatrix4(child.matrixWorld)
+      vertices.push(vertex.x, vertex.y, vertex.z)
+    }
+    if (geometry.index) {
+      for (let index = 0; index < geometry.index.count; index += 1) {
+        indices.push(offset + geometry.index.getX(index))
+      }
+    } else {
+      for (let index = 0; index < position.count; index += 1) {
+        indices.push(offset + index)
+      }
+    }
+  })
+  if (vertices.length === 0 || indices.length === 0) return null
+  return {
+    vertices: new Float32Array(vertices),
+    indices: new Uint32Array(indices),
+  }
+}
+
+export function quaternionFromYaw(yaw: number): { x: number; y: number; z: number; w: number } {
+  return {
+    x: 0,
+    y: Math.sin(yaw / 2),
+    z: 0,
+    w: Math.cos(yaw / 2),
+  }
+}
+
+export class RapierVehicle {
+  private readonly world: World
+  private readonly body: RigidBody
+  private readonly controller: DynamicRayCastVehicleController
+  private accumulator = 0
+
+  private constructor(
+    world: World,
+    body: RigidBody,
+    controller: DynamicRayCastVehicleController
+  ) {
+    this.world = world
+    this.body = body
+    this.controller = controller
+  }
+
+  static async create(trackPath: TrackPath, road: THREE.Mesh): Promise<RapierVehicle> {
+    await RAPIER.init()
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
+    world.timestep = FIXED_STEP
+    const start = trackPath.getStartPose()
+    const body = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(start.position[0], start.position[1], start.position[2])
+        .setRotation(quaternionFromYaw(start.rotation))
+        .setCcdEnabled(true)
+    )
+    body.setEnabledRotations(false, true, false, true)
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid(1, 0.35, 3)
+        .setTranslation(0, 0.8, 0)
+        .setMass(CHASSIS_MASS)
+        .setFriction(0.8),
+      body
+    )
+
+    const controller = world.createVehicleController(body)
+    controller.indexUpAxis = 1
+    controller.setIndexForwardAxis = 2
+    const wheels = [
+      { x: 0.8, y: 0.55, z: -1.75 },
+      { x: -0.8, y: 0.55, z: -1.75 },
+      { x: 0.8, y: 0.55, z: 1.85 },
+      { x: -0.8, y: 0.55, z: 1.85 },
+    ]
+    for (const wheel of wheels) {
+      controller.addWheel(
+        wheel,
+        { x: 0, y: -1, z: 0 },
+        { x: 1, y: 0, z: 0 },
+        0.25,
+        0.36
+      )
+    }
+    for (let index = 0; index < wheels.length; index += 1) {
+      controller.setWheelFrictionSlip(index, 2)
+      controller.setWheelSideFrictionStiffness(index, 1)
+      controller.setWheelSuspensionStiffness(index, 30)
+      controller.setWheelMaxSuspensionForce(index, 100000)
+    }
+
+    const vehicle = new RapierVehicle(world, body, controller)
+    vehicle.addEnvironment(trackPath, road)
+    return vehicle
+  }
+
+  addObstacle(object: THREE.Object3D): void {
+    const data = getTrimeshData(object)
+    if (!data) return
+    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed())
+    this.world.createCollider(
+      RAPIER.ColliderDesc.trimesh(data.vertices, data.indices)
+        .setFriction(0.7)
+        .setRestitution(0.1),
+      body
+    )
+  }
+
+  update(input: VehicleInput, delta: number): void {
+    this.accumulator += Math.min(delta, 0.1)
+    while (this.accumulator >= FIXED_STEP) {
+      this.step(input)
+      this.accumulator -= FIXED_STEP
+    }
+  }
+
+  getPose(): VehiclePose {
+    const position = this.body.translation()
+    const rotation = this.body.rotation()
+    const velocity = this.body.linvel()
+    const yaw = this.getYaw(rotation.y, rotation.w)
+    const forwardX = -Math.sin(yaw)
+    const forwardZ = -Math.cos(yaw)
+    const rightX = Math.cos(yaw)
+    const rightZ = -Math.sin(yaw)
+    const speed = velocity.x * forwardX + velocity.z * forwardZ
+    const lateral = velocity.x * rightX + velocity.z * rightZ
+    return {
+      position: [position.x, position.y, position.z],
+      rotation: yaw,
+      speed,
+      velocity: [velocity.x, velocity.y, velocity.z],
+      lateralSlip: Math.min(Math.abs(lateral) / 18, 1),
+    }
+  }
+
+  reset(pose: { position: Vec3; rotation: number }): void {
+    this.body.setTranslation(
+      { x: pose.position[0], y: pose.position[1], z: pose.position[2] },
+      true
+    )
+    this.body.setRotation(quaternionFromYaw(pose.rotation), true)
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
+    this.accumulator = 0
+  }
+
+  private addEnvironment(trackPath: TrackPath, road: THREE.Mesh): void {
+    const staticBody = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed())
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(3000, 0.1, 3000)
+        .setTranslation(0, -0.1, 0)
+        .setFriction(0.65),
+      staticBody
+    )
+
+    const geometry = road.geometry
+    const position = geometry.getAttribute('position')
+    if (!geometry.index) throw new Error('Track road must have indices')
+    this.world.createCollider(
+      RAPIER.ColliderDesc.trimesh(
+        new Float32Array(position.array),
+        new Uint32Array(geometry.index.array)
+      ).setFriction(1),
+      staticBody
+    )
+
+    const frames = trackPath.getFrames()
+    const pitLane = getPitLaneLayout(trackPath)
+    const pitOpenings = new Set(pitLane.entrySegments)
+    for (let index = 0; index < frames.length; index += 1) {
+      const start = frames[index]
+      const end = frames[(index + 1) % frames.length]
+      for (const side of [-1, 1]) {
+        if (side === PIT_LANE_SIDE && pitOpenings.has(index)) continue
+        this.addWallCollider(
+          staticBody,
+          start,
+          end,
+          side * (trackPath.data.width / 2 + TRACK_WALL_OFFSET),
+          0.45,
+          0.45,
+          0.4,
+          0.25
+        )
+      }
+    }
+    for (const index of pitLane.wallSegments) {
+      this.addWallCollider(
+        staticBody,
+        frames[index],
+        frames[(index + 1) % frames.length],
+        PIT_LANE_SIDE * (trackPath.data.width / 2 + 3.5),
+        0.3,
+        0.35,
+        0.5,
+        0.1
+      )
+    }
+  }
+
+  private addWallCollider(
+    staticBody: RigidBody,
+    start: TrackFrame,
+    end: TrackFrame,
+    offset: number,
+    halfHeight: number,
+    centerY: number,
+    friction: number,
+    restitution: number
+  ): void {
+    const dx = end.x - start.x
+    const dz = end.z - start.z
+    const length = Math.hypot(dx, dz)
+    if (length === 0) return
+    const normalX = -dz / length
+    const normalZ = dx / length
+    const middleX = (start.x + end.x) / 2 + normalX * offset
+    const middleZ = (start.z + end.z) / 2 + normalZ * offset
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(length / 2, halfHeight, 0.12)
+        .setTranslation(middleX, centerY, middleZ)
+        .setRotation(quaternionFromYaw(Math.atan2(-dz, dx)))
+        .setFriction(friction)
+        .setRestitution(restitution),
+      staticBody
+    )
+  }
+
+  private step(input: VehicleInput): void {
+    const speed = Math.abs(this.getForwardSpeed())
+    const steeringAngle = (input.steering * 0.45) / (1 + speed * 0.015)
+    for (const index of [0, 1]) this.controller.setWheelSteering(index, steeringAngle)
+    for (const index of [2, 3]) {
+      this.controller.setWheelEngineForce(index, input.throttle * ENGINE_FORCE)
+    }
+    for (let index = 0; index < 4; index += 1) {
+      this.controller.setWheelBrake(index, input.brake * BRAKE_IMPULSE)
+    }
+
+    const velocity = this.body.linvel()
+    this.body.addForce(getAerodynamicForces([velocity.x, velocity.y, velocity.z]), true)
+    this.controller.updateVehicle(FIXED_STEP)
+    this.world.step()
+  }
+
+  private getForwardSpeed(): number {
+    const velocity = this.body.linvel()
+    const yaw = this.getYaw(this.body.rotation().y, this.body.rotation().w)
+    return velocity.x * -Math.sin(yaw) + velocity.z * -Math.cos(yaw)
+  }
+
+  private getYaw(y: number, w: number): number {
+    const yaw = 2 * Math.atan2(y, w)
+    return Math.atan2(Math.sin(yaw), Math.cos(yaw))
+  }
+}
