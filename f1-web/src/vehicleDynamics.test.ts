@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { getDrivetrainForce, getRoadSteeringAngle } from './vehicleDynamics'
+import {
+  getAxleSteeringAngles,
+  getDrivetrainForce,
+  getLimitedSlipDriveForces,
+  getRoadSteeringAngle,
+  WHEEL_LAYOUT,
+} from './vehicleDynamics'
 
 describe('vehicle dynamics', () => {
+  it('keeps left and right wheel nodes on their physical sides', () => {
+    expect(WHEEL_LAYOUT.map((wheel) => wheel.id)).toEqual(['FL', 'FR', 'RL', 'RR'])
+    expect(WHEEL_LAYOUT[0].x).toBeLessThan(0)
+    expect(WHEEL_LAYOUT[1].x).toBeGreaterThan(0)
+    expect(WHEEL_LAYOUT[2].x).toBeLessThan(0)
+    expect(WHEEL_LAYOUT[3].x).toBeGreaterThan(0)
+    expect(WHEEL_LAYOUT[0].z).toBeLessThan(0)
+    expect(WHEEL_LAYOUT[2].z).toBeGreaterThan(0)
+  })
+
   it('reduces steering angle with speed without reversing its direction', () => {
     expect(getRoadSteeringAngle(1, 0)).toBeCloseTo(0.45)
     expect(getRoadSteeringAngle(-1, 0)).toBeCloseTo(-0.45)
@@ -19,5 +35,69 @@ describe('vehicle dynamics', () => {
   it('scales drive force with throttle and cuts it when released', () => {
     expect(getDrivetrainForce(50, 0)).toBe(0)
     expect(getDrivetrainForce(50, 0.5)).toBeCloseTo(getDrivetrainForce(50, 1) / 2)
+  })
+
+  it('applies Ackermann geometry to the inner and outer front wheels', () => {
+    expect(getAxleSteeringAngles(0, 30)).toEqual({ left: 0, right: 0 })
+
+    const leftTurn = getAxleSteeringAngles(0.6, 20)
+    expect(leftTurn.left).toBeGreaterThan(leftTurn.right)
+    expect(leftTurn.right).toBeGreaterThan(0)
+
+    const rightTurn = getAxleSteeringAngles(-0.6, 20)
+    expect(rightTurn.left).toBeLessThan(0)
+    expect(rightTurn.right).toBeLessThan(0)
+    expect(Math.abs(rightTurn.right)).toBeGreaterThan(Math.abs(rightTurn.left))
+    expect(rightTurn.left).toBeCloseTo(-leftTurn.right)
+    expect(rightTurn.right).toBeCloseTo(-leftTurn.left)
+  })
+
+  it('splits drive torque evenly on a straight and biases the outside rear wheel in a turn', () => {
+    const straight = getLimitedSlipDriveForces({
+      totalForce: 8000,
+      steering: 0,
+      throttle: 1,
+      forwardSpeed: 30,
+      leftLoad: 3000,
+      rightLoad: 3000,
+    })
+    expect(straight).toEqual({ locking: 0, leftForce: 4000, rightForce: 4000 })
+
+    const leftTurn = getLimitedSlipDriveForces({
+      totalForce: 8000,
+      steering: 0.6,
+      throttle: 1,
+      forwardSpeed: 30,
+      leftLoad: 2200,
+      rightLoad: 3400,
+    })
+    expect(leftTurn.locking).toBeGreaterThan(0)
+    expect(leftTurn.rightForce).toBeGreaterThan(leftTurn.leftForce)
+    expect(leftTurn.leftForce + leftTurn.rightForce).toBeCloseTo(8000)
+
+    const rightTurn = getLimitedSlipDriveForces({
+      totalForce: 8000,
+      steering: -0.6,
+      throttle: 1,
+      forwardSpeed: 30,
+      leftLoad: 3400,
+      rightLoad: 2200,
+    })
+    expect(rightTurn.locking).toBeGreaterThan(0)
+    expect(rightTurn.leftForce).toBeGreaterThan(rightTurn.rightForce)
+    expect(rightTurn.leftForce + rightTurn.rightForce).toBeCloseTo(8000)
+  })
+
+  it('cuts differential drive force when the throttle is released', () => {
+    expect(
+      getLimitedSlipDriveForces({
+        totalForce: 8000,
+        steering: 0.6,
+        throttle: 0,
+        forwardSpeed: 30,
+        leftLoad: 2200,
+        rightLoad: 3400,
+      })
+    ).toEqual({ locking: 0, leftForce: 0, rightForce: 0 })
   })
 })

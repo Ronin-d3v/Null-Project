@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { createCarVisual } from './carVisual'
+import { getAxleSteeringAngles } from './vehicleDynamics'
 
 function material(name: string): THREE.MeshStandardMaterial {
   const result = new THREE.MeshStandardMaterial()
@@ -50,7 +51,11 @@ describe('car visual adapter', () => {
     expect(disc?.parent).toBe(front?.yaw)
 
     visual.update(1, 10, 0.1)
-    expect(front?.yaw.rotation.y).toBeCloseTo(0.45 / (1 + 10 * 0.015))
+    const axleSteering = getAxleSteeringAngles(1, 10)
+    const outerFront = visual.wheels.find((wheel) => wheel.id === 'FR')
+    expect(front?.yaw.rotation.y).toBeCloseTo(axleSteering.left)
+    expect(outerFront?.yaw.rotation.y).toBeCloseTo(axleSteering.right)
+    expect(axleSteering.left).toBeGreaterThan(axleSteering.right)
     expect(front?.roll.rotation.x).not.toBe(0)
     const pivot = visual.root.getObjectByName('steering-wheel-pivot')
     expect(pivot?.rotation.z).toBeCloseTo(-Math.PI)
@@ -85,7 +90,7 @@ describe('car visual adapter', () => {
   it('uses physical wheel-node steering, rotation and suspension travel', () => {
     const visual = createCarVisual(makeCar())
     const front = visual.wheels.find((wheel) => wheel.id === 'FL')
-    visual.update(0, 0, 0, [
+    visual.update(1, 10, 0, [
       {
         id: 'FL',
         steering: 0.2,

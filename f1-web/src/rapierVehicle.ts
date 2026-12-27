@@ -16,18 +16,21 @@ import {
 import { TRACK_WALL_OFFSET } from './track'
 import type { TrackFrame, TrackPath } from './track'
 import {
+  WHEEL_LAYOUT,
   WHEEL_RADIUS,
   WHEEL_SUSPENSION_REST_LENGTH,
+  getAxleSteeringAngles,
   getDrivetrainForce,
-  getRoadSteeringAngle,
+  getLimitedSlipDriveForces,
 } from './vehicleDynamics'
-import type { WheelId, WheelNodeState } from './vehicleDynamics'
+import type { DifferentialState, WheelNodeState } from './vehicleDynamics'
 
 const FIXED_STEP = 1 / 60
 const CHASSIS_MASS = 800
 const BRAKE_IMPULSE = 200
 const ANGULAR_DAMPING = 1.5
-const WHEEL_IDS: readonly WheelId[] = ['FL', 'FR', 'RL', 'RR']
+const REAR_LEFT_INDEX = WHEEL_LAYOUT.findIndex((wheel) => wheel.id === 'RL')
+const REAR_RIGHT_INDEX = WHEEL_LAYOUT.findIndex((wheel) => wheel.id === 'RR')
 
 export interface VehicleInput {
   steering: number
@@ -103,6 +106,11 @@ export class RapierVehicle {
   private readonly controller: DynamicRayCastVehicleController
   private readonly drivableColliders = new Set<number>()
   private accumulator = 0
+  private differential: DifferentialState = {
+    locking: 0,
+    leftForce: 0,
+    rightForce: 0,
+  }
 
   private constructor(
     world: World,
@@ -152,22 +160,16 @@ export class RapierVehicle {
     const controller = world.createVehicleController(body)
     controller.indexUpAxis = 1
     controller.setIndexForwardAxis = 2
-    const wheels = [
-      { x: 0.8, y: 0.55, z: -1.75 },
-      { x: -0.8, y: 0.55, z: -1.75 },
-      { x: 0.8, y: 0.55, z: 1.85 },
-      { x: -0.8, y: 0.55, z: 1.85 },
-    ]
-    for (const wheel of wheels) {
+    for (const wheel of WHEEL_LAYOUT) {
       controller.addWheel(
-        wheel,
+        { x: wheel.x, y: wheel.y, z: wheel.z },
         { x: 0, y: -1, z: 0 },
         { x: 1, y: 0, z: 0 },
         WHEEL_SUSPENSION_REST_LENGTH,
         WHEEL_RADIUS
       )
     }
-    for (let index = 0; index < wheels.length; index += 1) {
+    for (let index = 0; index < WHEEL_LAYOUT.length; index += 1) {
       controller.setWheelFrictionSlip(index, 2)
       controller.setWheelSideFrictionStiffness(index, 1)
       controller.setWheelSuspensionStiffness(index, 30)
@@ -219,14 +221,14 @@ export class RapierVehicle {
   }
 
   getWheelStates(): WheelNodeState[] {
-    return WHEEL_IDS.map((id, index) => {
+    return WHEEL_LAYOUT.map((wheel, index) => {
       const restLength =
         this.controller.wheelSuspensionRestLength(index) ??
         WHEEL_SUSPENSION_REST_LENGTH
       const suspensionLength =
         this.controller.wheelSuspensionLength(index) ?? restLength
       return {
-        id,
+        id: wheel.id,
         steering: this.controller.wheelSteering(index) ?? 0,
         rotation: this.controller.wheelRotation(index) ?? 0,
         suspensionOffset: restLength - suspensionLength,
@@ -239,6 +241,10 @@ export class RapierVehicle {
     })
   }
 
+  getDifferentialState(): DifferentialState {
+    return { ...this.differential }
+  }
+
   reset(pose: { position: Vec3; rotation: number }): void {
     this.body.setTranslation(
       { x: pose.position[0], y: pose.position[1], z: pose.position[2] },
@@ -249,6 +255,7 @@ export class RapierVehicle {
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
     this.body.resetForces(false)
     this.body.resetTorques(false)
+    this.differential = { locking: 0, leftForce: 0, rightForce: 0 }
     this.accumulator = 0
   }
 
@@ -373,13 +380,25 @@ export class RapierVehicle {
 
   private step(input: VehicleInput): void {
     const forwardSpeed = this.getForwardSpeed()
-    const steeringAngle = getRoadSteeringAngle(input.steering, forwardSpeed)
+    const axleSteering = getAxleSteeringAngles(input.steering, forwardSpeed)
     const throttle = input.brake > 0 ? 0 : input.throttle
     const engineForce = getDrivetrainForce(forwardSpeed, throttle)
-    for (const index of [0, 1]) this.controller.setWheelSteering(index, steeringAngle)
-    for (const index of [2, 3]) {
-      this.controller.setWheelEngineForce(index, engineForce / 2)
-    }
+    const leftLoad = this.controller.wheelSuspensionForce(REAR_LEFT_INDEX) ?? 0
+    const rightLoad = this.controller.wheelSuspensionForce(REAR_RIGHT_INDEX) ?? 0
+    this.differential = getLimitedSlipDriveForces({
+      totalForce: engineForce,
+      steering: input.steering,
+      throttle,
+      forwardSpeed,
+      leftLoad,
+      rightLoad,
+    })
+    this.controller.setWheelSteering(0, axleSteering.left)
+    this.controller.setWheelSteering(1, axleSteering.right)
+    this.controller.setWheelSteering(2, 0)
+    this.controller.setWheelSteering(3, 0)
+    this.controller.setWheelEngineForce(REAR_LEFT_INDEX, this.differential.leftForce)
+    this.controller.setWheelEngineForce(REAR_RIGHT_INDEX, this.differential.rightForce)
     for (let index = 0; index < 4; index += 1) {
       this.controller.setWheelBrake(index, input.brake * BRAKE_IMPULSE)
     }

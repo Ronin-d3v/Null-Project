@@ -13,6 +13,25 @@ const SPEED_TAPER_DISTANCE = 15
 
 export type WheelId = 'FL' | 'FR' | 'RL' | 'RR'
 
+export interface WheelLayoutDefinition {
+  id: WheelId
+  x: number
+  y: number
+  z: number
+  front: boolean
+  driven: boolean
+}
+
+export const WHEEL_LAYOUT: readonly WheelLayoutDefinition[] = [
+  { id: 'FL', x: -0.8, y: 0.55, z: -1.75, front: true, driven: false },
+  { id: 'FR', x: 0.8, y: 0.55, z: -1.75, front: true, driven: false },
+  { id: 'RL', x: -0.8, y: 0.55, z: 1.85, front: false, driven: true },
+  { id: 'RR', x: 0.8, y: 0.55, z: 1.85, front: false, driven: true },
+]
+
+const WHEELBASE = Math.abs(WHEEL_LAYOUT[0].z - WHEEL_LAYOUT[2].z)
+const TRACK_WIDTH = Math.abs(WHEEL_LAYOUT[0].x - WHEEL_LAYOUT[1].x)
+
 export interface WheelNodeState {
   id: WheelId
   steering: number
@@ -24,11 +43,51 @@ export interface WheelNodeState {
   lateralForce: number
 }
 
+export interface AxleSteeringAngles {
+  left: number
+  right: number
+}
+
+export interface DifferentialState {
+  locking: number
+  leftForce: number
+  rightForce: number
+}
+
+export interface DifferentialInput {
+  totalForce: number
+  steering: number
+  throttle: number
+  forwardSpeed: number
+  leftLoad: number
+  rightLoad: number
+}
+
 export function getRoadSteeringAngle(steering: number, speed: number): number {
   return (
     (clamp(steering, -1, 1) * MAX_STEERING_ANGLE) /
     (1 + Math.abs(speed) * STEERING_SPEED_RESPONSE)
   )
+}
+
+export function getAxleSteeringAngles(
+  steering: number,
+  speed: number
+): AxleSteeringAngles {
+  const centerAngle = getRoadSteeringAngle(steering, speed)
+  const magnitude = Math.abs(centerAngle)
+  if (magnitude < 0.0001) return { left: 0, right: 0 }
+
+  const direction = Math.sign(centerAngle)
+  const radius = WHEELBASE / Math.tan(magnitude)
+  const innerRadius = Math.max(0.5, radius - TRACK_WIDTH / 2)
+  const outerRadius = radius + TRACK_WIDTH / 2
+  const innerAngle = Math.atan(WHEELBASE / innerRadius)
+  const outerAngle = Math.atan(WHEELBASE / outerRadius)
+
+  return direction > 0
+    ? { left: innerAngle, right: outerAngle }
+    : { left: -outerAngle, right: -innerAngle }
 }
 
 export function getDrivetrainForce(forwardSpeed: number, throttle: number): number {
@@ -43,4 +102,38 @@ export function getDrivetrainForce(forwardSpeed: number, throttle: number): numb
     1
   )
   return pedal * tractionLimitedForce * speedTaper
+}
+
+export function getLimitedSlipDriveForces(
+  input: DifferentialInput
+): DifferentialState {
+  const totalForce = Math.max(0, input.totalForce)
+  const pedal = clamp(input.throttle, 0, 1)
+  const direction = input.forwardSpeed < 0 ? -1 : 1
+  const turn = input.steering * direction
+  if (totalForce === 0 || pedal === 0) {
+    return { locking: 0, leftForce: 0, rightForce: 0 }
+  }
+  if (Math.abs(turn) < 0.001) {
+    return { locking: 0, leftForce: totalForce / 2, rightForce: totalForce / 2 }
+  }
+
+  const outsideIsRight = turn > 0
+  const outsideLoad = outsideIsRight ? input.rightLoad : input.leftLoad
+  const insideLoad = outsideIsRight ? input.leftLoad : input.rightLoad
+  const loadDifference =
+    Math.max(0, outsideLoad - insideLoad) / Math.max(1, outsideLoad + insideLoad)
+  const locking = clamp(
+    Math.abs(turn) * pedal * 0.8 + loadDifference * 0.4,
+    0,
+    0.8
+  )
+  const outsideShare = 0.5 + locking * 0.3
+  const leftShare = outsideIsRight ? 1 - outsideShare : outsideShare
+
+  return {
+    locking,
+    leftForce: totalForce * leftShare,
+    rightForce: totalForce * (1 - leftShare),
+  }
 }

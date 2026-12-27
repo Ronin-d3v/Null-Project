@@ -1,9 +1,6 @@
 import * as THREE from 'three'
 import type { Vec3 } from './camera'
-import {
-  WHEEL_RADIUS,
-  getRoadSteeringAngle,
-} from './vehicleDynamics'
+import { WHEEL_RADIUS, getAxleSteeringAngles } from './vehicleDynamics'
 import type { WheelId, WheelNodeState } from './vehicleDynamics'
 
 export interface CarWheelVisual {
@@ -187,12 +184,15 @@ export function createCarVisual(source: THREE.Object3D): CarVisual {
       wheelNodes: readonly WheelNodeState[] = []
     ): void {
       const steeringAngle = THREE.MathUtils.clamp(steeringInput, -1, 1)
-      const roadSteeringAngle = getRoadSteeringAngle(steeringAngle, speed)
+      const axleSteering = getAxleSteeringAngles(steeringAngle, speed)
       const nodes = new Map(wheelNodes.map((node) => [node.id, node]))
       spin -= (speed / WHEEL_RADIUS) * Math.max(0, delta)
       for (const wheel of wheels) {
         const node = nodes.get(wheel.id)
-        const yawAngle = wheel.front ? node?.steering ?? roadSteeringAngle : 0
+        const fallbackSteering = wheel.id === 'FL' ? axleSteering.left : axleSteering.right
+        const yawAngle = wheel.front
+          ? (node?.steering ?? fallbackSteering)
+          : 0
         wheel.yaw.rotation.y = yawAngle === 0 ? 0 : yawAngle
         wheel.yaw.position.y = wheel.baseY + (node?.suspensionOffset ?? 0)
         wheel.roll.rotation.x = node

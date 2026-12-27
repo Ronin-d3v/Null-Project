@@ -175,6 +175,11 @@ it('keeps the vehicle controllable during a long acceleration and after reset', 
   expect(pose.position.every(Number.isFinite)).toBe(true)
 
   vehicle.reset(path.getStartPose())
+  expect(vehicle.getDifferentialState()).toEqual({
+    locking: 0,
+    leftForce: 0,
+    rightForce: 0,
+  })
   for (let index = 0; index < 60; index += 1) {
     vehicle.update({ steering: 0, throttle: 1, brake: 0 }, 1 / 60)
   }
@@ -258,10 +263,15 @@ it('provides a power-limited launch and four synchronized wheel nodes', async ()
   }
   const nodes = vehicle.getWheelStates()
   expect(nodes.map((node) => node.id)).toEqual(['FL', 'FR', 'RL', 'RR'])
-  expect(nodes[0].steering).toBeGreaterThan(0)
+  expect(nodes[0].steering).toBeGreaterThan(nodes[1].steering)
   expect(nodes[1].steering).toBeGreaterThan(0)
   expect(nodes[2].steering).toBe(0)
   expect(nodes[3].steering).toBe(0)
+  const differential = vehicle.getDifferentialState()
+  expect(differential.locking).toBeGreaterThan(0)
+  expect(differential.rightForce).toBeGreaterThan(differential.leftForce)
+  expect(differential.leftForce + differential.rightForce).toBeGreaterThan(0)
+  expect(nodes[3].longitudinalForce).toBeGreaterThan(nodes[2].longitudinalForce)
   expect(nodes.some((node) => node.contact)).toBe(true)
   for (const node of nodes) {
     expect(Number.isFinite(node.rotation)).toBe(true)
