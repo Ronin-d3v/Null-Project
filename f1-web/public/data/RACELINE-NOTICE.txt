@@ -1,0 +1,25 @@
+Raceline — https://github.com/aisaacs/raceline
+
+Original stylised scene artwork: CC BY-SA 4.0,
+Copyright (c) 2026 Braking Point contributors / Raceline.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Map-derived positions and circuit geometry: © OpenStreetMap contributors,
+https://www.openstreetmap.org/copyright, ODbL 1.0.
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Circuit geometry was obtained via bacinger/f1-circuits (MIT):
+https://github.com/bacinger/f1-circuits
+Copyright (c) 2019-2025 Tomislav Bacinger. The upstream notice is retained in
+LICENSE-f1-circuits.txt.
+
+Elevation from NASA SRTM, public domain. Racing lines, corner detection and
+braking points derived by Raceline.
+
+Raceline code is MIT licensed, Copyright (c) 2026 Braking Point contributors;
+see LICENSE-raceline-code.txt. Circuit data is ODbL 1.0; see
+LICENSE-raceline-data.txt. Scene artwork is CC BY-SA 4.0; see
+LICENSE-cc-by-sa-4.0.txt. Provenance and source uncertainty are documented in
+RACELINE-PROVENANCE.md.
+
+This project is not affiliated with Formula 1, the FIA or any circuit operator.

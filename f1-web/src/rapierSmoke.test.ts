@@ -26,3 +26,118 @@ it('drives on the real Silverstone road with an environment obstacle registered'
   expect(Number.isFinite(pose.position[2])).toBe(true)
   expect(pose.speed).toBeGreaterThan(1)
 })
+
+it('drives on an elevated Raceline collision surface', async () => {
+  const path = new TrackPath({
+    name: 'Elevated test circuit',
+    width: 20,
+    length: 40,
+    points: [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+      [0, 0],
+    ],
+    elevationMetres: [5, 5, 5, 5, 5],
+  })
+  const scene = new THREE.Group()
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(100, 100),
+    new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+  )
+  road.name = 'road/asphalt'
+  road.rotation.x = -Math.PI / 2
+  road.position.y = 5
+  scene.add(road)
+
+  const vehicle = await RapierVehicle.createFromScene(path, scene)
+  vehicle.reset(path.getStartPose())
+  for (let index = 0; index < 120; index += 1) {
+    vehicle.update({ steering: 0, throttle: 1, brake: 0 }, 1 / 60)
+  }
+  const pose = vehicle.getPose()
+  expect(pose.position[0]).toBeGreaterThan(1)
+  expect(pose.position[1]).toBeGreaterThan(4)
+  expect(pose.speed).toBeGreaterThan(1)
+})
+
+it('delivers the same fixed simulation steps across frame rates', async () => {
+  const path = new TrackPath({
+    name: 'Fixed-step test circuit',
+    width: 20,
+    length: 40,
+    points: [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+      [0, 0],
+    ],
+  })
+  const scene = new THREE.Group()
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(100, 100),
+    new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+  )
+  road.name = 'road/asphalt'
+  road.rotation.x = -Math.PI / 2
+  scene.add(road)
+
+  const fineVehicle = await RapierVehicle.createFromScene(path, scene)
+  const coarseVehicle = await RapierVehicle.createFromScene(path, scene)
+  fineVehicle.reset(path.getStartPose())
+  coarseVehicle.reset(path.getStartPose())
+  const input = { steering: 0, throttle: 1, brake: 0 }
+  for (let index = 0; index < 60; index += 1) {
+    fineVehicle.update(input, 1 / 60)
+  }
+  for (let index = 0; index < 10; index += 1) {
+    coarseVehicle.update(input, 0.1)
+  }
+
+  const fine = fineVehicle.getPose()
+  const coarse = coarseVehicle.getPose()
+  for (let axis = 0; axis < 3; axis += 1) {
+    expect(fine.position[axis]).toBeCloseTo(coarse.position[axis], 4)
+  }
+  expect(fine.speed).toBeCloseTo(coarse.speed, 4)
+})
+
+it('collides with a Raceline barrier instead of passing through it', async () => {
+  const path = new TrackPath({
+    name: 'Barrier test circuit',
+    width: 20,
+    length: 80,
+    points: [
+      [0, 0],
+      [20, 0],
+      [20, 20],
+      [0, 20],
+      [0, 0],
+    ],
+  })
+  const scene = new THREE.Group()
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(200, 200),
+    new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+  )
+  road.name = 'road/asphalt'
+  road.rotation.x = -Math.PI / 2
+  const barrier = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 4, 30),
+    new THREE.MeshBasicMaterial()
+  )
+  barrier.name = 'barriers/steel'
+  barrier.position.set(5, 2, 0)
+  scene.add(road, barrier)
+
+  const vehicle = await RapierVehicle.createFromScene(path, scene)
+  vehicle.reset(path.getStartPose())
+  for (let index = 0; index < 120; index += 1) {
+    vehicle.update({ steering: 0, throttle: 1, brake: 0 }, 1 / 60)
+  }
+  const pose = vehicle.getPose()
+  expect(pose.position[0]).toBeLessThan(6)
+  expect(pose.position.every(Number.isFinite)).toBe(true)
+})

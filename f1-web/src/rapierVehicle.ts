@@ -8,6 +8,10 @@ import * as THREE from 'three'
 import { getAerodynamicForces } from './aero'
 import type { Vec3 } from './camera'
 import { PIT_LANE_SIDE, getPitLaneLayout } from './pitLane'
+import {
+  getRacelineCollisionMeshes,
+  normalizeRacelineMeshName,
+} from './racelineScene'
 import { TRACK_WALL_OFFSET } from './track'
 import type { TrackFrame, TrackPath } from './track'
 
@@ -93,6 +97,21 @@ export class RapierVehicle {
   }
 
   static async create(trackPath: TrackPath, road: THREE.Mesh): Promise<RapierVehicle> {
+    const vehicle = await RapierVehicle.createBase(trackPath)
+    vehicle.addEnvironment(trackPath, road)
+    return vehicle
+  }
+
+  static async createFromScene(
+    trackPath: TrackPath,
+    scene: THREE.Object3D
+  ): Promise<RapierVehicle> {
+    const vehicle = await RapierVehicle.createBase(trackPath)
+    vehicle.addSceneEnvironment(scene)
+    return vehicle
+  }
+
+  private static async createBase(trackPath: TrackPath): Promise<RapierVehicle> {
     await RAPIER.init()
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
     world.timestep = FIXED_STEP
@@ -137,9 +156,7 @@ export class RapierVehicle {
       controller.setWheelMaxSuspensionForce(index, 100000)
     }
 
-    const vehicle = new RapierVehicle(world, body, controller)
-    vehicle.addEnvironment(trackPath, road)
-    return vehicle
+    return new RapierVehicle(world, body, controller)
   }
 
   addObstacle(object: THREE.Object3D): void {
@@ -191,6 +208,29 @@ export class RapierVehicle {
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true)
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true)
     this.accumulator = 0
+  }
+
+  private addSceneEnvironment(scene: THREE.Object3D): void {
+    const meshes = getRacelineCollisionMeshes(scene)
+    if (meshes.length === 0) throw new Error('Raceline scene has no collision meshes')
+    const staticBody = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed())
+    let colliderCount = 0
+    for (const mesh of meshes) {
+      const data = getTrimeshData(mesh)
+      if (!data) continue
+      const names = [mesh.name, mesh.geometry.name].map(normalizeRacelineMeshName)
+      const isBarrier = names.some(
+        (name) => name.startsWith('barrier') || name.startsWith('tyrebarrier')
+      )
+      this.world.createCollider(
+        RAPIER.ColliderDesc.trimesh(data.vertices, data.indices)
+          .setFriction(isBarrier ? 0.45 : 0.9)
+          .setRestitution(isBarrier ? 0.2 : 0.05),
+        staticBody
+      )
+      colliderCount += 1
+    }
+    if (colliderCount === 0) throw new Error('Raceline collision meshes are empty')
   }
 
   private addEnvironment(trackPath: TrackPath, road: THREE.Mesh): void {
