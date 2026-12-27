@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { clamp } from './controlMath'
+import { PIT_LANE_SIDE, getPitLaneLayout } from './pitLane'
 import type { Vec3 } from './camera'
 
 export const TRACK_WALL_OFFSET = 1.1
@@ -154,7 +155,7 @@ export class TrackPath {
   }
 }
 
-function createStrip(
+export function createStrip(
   path: TrackPath,
   offset: number,
   width: number,
@@ -198,16 +199,18 @@ function createStrip(
   return mesh
 }
 
-function createWall(
+export function createWall(
   path: TrackPath,
   offset: number,
   height: number,
-  material: THREE.Material
+  material: THREE.Material,
+  filter: (index: number) => boolean = () => true
 ): THREE.Mesh {
   const frames = path.getFrames()
   const positions: number[] = []
   const indices: number[] = []
   for (let index = 0; index < frames.length; index += 1) {
+    if (!filter(index)) continue
     const start = frames[index]
     const end = frames[(index + 1) % frames.length]
     const dx = end.x - start.x
@@ -270,6 +273,8 @@ export function buildTrack(path: TrackPath): THREE.Group {
   const group = new THREE.Group()
   const width = path.data.width
   const frames = path.getFrames()
+  const pitLane = getPitLaneLayout(path)
+  const pitOpenings = new Set(pitLane.entrySegments)
   const isCorner = (index: number) => {
     const previous = frames[(index - 1 + frames.length) % frames.length]
     const next = frames[(index + 1) % frames.length]
@@ -307,7 +312,15 @@ export function buildTrack(path: TrackPath): THREE.Group {
     group.add(createStrip(path, side * (width / 2 - 0.25), 0.18, 0.065, lineMaterial))
     group.add(createStrip(path, side * (width / 2 + 0.3), 0.55, 0.075, redKerbMaterial, (index) => isCorner(index) && index % 2 === 0))
     group.add(createStrip(path, side * (width / 2 + 0.3), 0.55, 0.076, whiteKerbMaterial, (index) => isCorner(index) && index % 2 === 1))
-    group.add(createWall(path, side * (width / 2 + TRACK_WALL_OFFSET), 0.85, wallMaterial))
+    group.add(
+      createWall(
+        path,
+        side * (width / 2 + TRACK_WALL_OFFSET),
+        0.85,
+        wallMaterial,
+        (index) => side !== PIT_LANE_SIDE || !pitOpenings.has(index)
+      )
+    )
   }
   group.add(createStartLine(path))
   return group
